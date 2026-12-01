@@ -41,17 +41,39 @@ pub fn find_monitor_device() -> Result<cpal::Device> {
     )
 }
 
-pub fn default_loopback_label() -> String {
-    find_monitor_device()
-        .ok()
-        .and_then(|d| d.name().ok())
-        .map(|n| format!("Sortie PC (monitor) : {n}"))
-        .unwrap_or_else(|| {
-            "Sortie PC — source monitor introuvable (PulseAudio / PipeWire)".to_string()
+pub fn list_monitor_devices() -> Vec<String> {
+    let host = cpal::default_host();
+    host.input_devices()
+        .map(|it| {
+            it.filter_map(|d| d.name().ok())
+                .filter(|n| is_monitor_device_name(n))
+                .collect()
         })
+        .unwrap_or_default()
 }
 
-pub fn start() -> Result<MicSession> {
+pub fn loopback_label(device_name: Option<&str>) -> String {
+    let name = device_name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| find_monitor_device().ok().and_then(|d| d.name().ok()));
+    match name {
+        Some(n) => crate::i18n::tr(
+            &format!("PC output (monitor): {n}"),
+            &format!("Sortie PC (monitor) : {n}"),
+        ),
+        None => crate::i18n::tr(
+            "PC output — no monitor source found (PulseAudio / PipeWire)",
+            "Sortie PC — source monitor introuvable (PulseAudio / PipeWire)",
+        ),
+    }
+}
+
+pub fn start(device_name: Option<&str>) -> Result<MicSession> {
+    if device_name.is_some_and(|n| !n.trim().is_empty()) {
+        return MicSession::start(device_name);
+    }
     let device = find_monitor_device()?;
     MicSession::start_on_device(device)
 }

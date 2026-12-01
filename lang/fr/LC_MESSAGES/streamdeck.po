@@ -336,3 +336,159 @@ msgstr "● En cours"
 msgid "✓ Done"
 msgstr "✓ Terminé"
 
+
+msgid "Output device"
+msgstr "Sortie audio"
+
+msgid "Where the deck plays its sounds. Pick a virtual cable (e.g. VB-CABLE) to send them into Discord, OBS or a call."
+msgstr "Où le deck joue ses sons. Choisissez un câble virtuel (ex. VB-CABLE) pour les envoyer dans Discord, OBS ou un appel."
+
+msgid "Output to record"
+msgstr "Sortie à enregistrer"
+
+msgid "Records everything this output plays: browser, YouTube, music, games… Start REC, then play the sound."
+msgstr "Enregistre tout ce que joue cette sortie : navigateur, YouTube, musique, jeux… Lancez REC, puis jouez le son."
+
+msgid "Normalizing and saving…"
+msgstr "Normalisation et sauvegarde…"
+
+msgid "Microphone"
+msgstr "Micro"
+
+msgid "Edit mode — click a key to configure it"
+msgstr "Mode édition — cliquez une touche pour la configurer"
+
+msgid "Done"
+msgstr "Terminé"
+
+msgid "Stop"
+msgstr "Stop"
+
+msgid "No sound playing"
+msgstr "Aucun son en cours"
+
+msgid "Show shortcut letters on keys"
+msgstr "Afficher les lettres de raccourci sur les touches"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+msgid "Advanced"
+msgstr "Avancé"
+
+msgid "Back to deck"
+msgstr "Retour au deck"
+
+msgid "Saved automatically"
+msgstr "Enregistré automatiquement"
+
+msgid "Output"
+msgstr "Sortie"
+
+msgid "Where the deck plays its sounds. A virtual cable (e.g. VB-CABLE) sends them into Discord, OBS or a call."
+msgstr "Où le deck joue ses sons. Un câble virtuel (ex. VB-CABLE) les envoie dans Discord, OBS ou un appel."
+
+msgid "If a sound is already playing"
+msgstr "Si un son joue déjà"
+
+msgid "The new sound replaces it."
+msgstr "Le nouveau son le remplace."
+
+msgid "Both sounds play together."
+msgstr "Les deux sons jouent ensemble."
+
+msgid "Sounds play together, up to a limit."
+msgstr "Les sons jouent ensemble, jusqu'à une limite."
+
+msgid "Replace"
+msgstr "Remplacer"
+
+msgid "Layer"
+msgstr "Superposer"
+
+msgid "Limit"
+msgstr "Limiter"
+
+msgid "Sounds at once"
+msgstr "Sons simultanés"
+
+msgid "Volume of added sounds"
+msgstr "Volume des sons ajoutés"
+
+msgid "Custom value: {} LUFS (see Advanced)."
+msgstr "Valeur personnalisée : {} LUFS (voir Avancé)."
+
+msgid "Evens out the volume of imported and recorded sounds (needs ffmpeg)."
+msgstr "Harmonise le volume des sons importés et enregistrés (nécessite ffmpeg)."
+
+msgid "Soft"
+msgstr "Doux"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Loud"
+msgstr "Fort"
+
+msgid "Max recording length"
+msgstr "Durée max. d'enregistrement"
+
+msgid "Recording stops by itself after this time."
+msgstr "L'enregistrement s'arrête seul après cette durée."
+
+msgid "Import, listen to and delete your sounds."
+msgstr "Importez, écoutez et supprimez vos sons."
+
+msgid "Record"
+msgstr "Enregistrer"
+
+msgid "From your microphone or from what your PC plays (browser, YouTube…)."
+msgstr "Depuis votre micro ou ce que joue votre PC (navigateur, YouTube…)."
+
+msgid "Trim a file"
+msgstr "Découper un fichier"
+
+msgid "Keep only part of an audio file."
+msgstr "Ne garder qu'une partie d'un fichier audio."
+
+msgid "From a URL"
+msgstr "Depuis une URL"
+
+msgid "Get the audio of a video (YouTube…) and keep an extract."
+msgstr "Récupérer le son d'une vidéo (YouTube…) et en garder un extrait."
+
+msgid "Pictures you can put on your keys: import a file or download from a link."
+msgstr "Les images à mettre sur vos touches : importez un fichier ou téléchargez depuis un lien."
+
+msgid "Keyboard shortcuts"
+msgstr "Raccourcis clavier"
+
+msgid "Press a letter to trigger the matching key. Default layout: A Z E R T / Q S D F G / W X C V B."
+msgstr "Appuyez sur une lettre pour déclencher la touche correspondante. Disposition par défaut : A Z E R T / Q S D F G / W X C V B."
+
+msgid "Show letters on keys"
+msgstr "Afficher les lettres sur les touches"
+
+msgid "Small letter in the corner of each key."
+msgstr "Petite lettre dans le coin de chaque touche."
+
+msgid "Keep on top"
+msgstr "Toujours au premier plan"
+
+msgid "The deck stays above other windows."
+msgstr "Le deck reste au-dessus des autres fenêtres."
+
+msgid "Exact target loudness (LUFS)"
+msgstr "Volume cible exact (LUFS)"
+
+msgid "-23 = soft, -16 = normal, -14 = loud."
+msgstr "-23 = doux, -16 = normal, -14 = fort."
+
+msgid "Script interpreters"
+msgstr "Interpréteurs de scripts"
+
+msgid "Leave empty to detect them automatically."
+msgstr "Laissez vide pour les détecter automatiquement."

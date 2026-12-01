@@ -18,99 +18,140 @@ export struct SlotViewModel {
 
 export component SoundButton inherits Rectangle {
     in property <string> label;
-    in property <string> icon: "";
     in property <string> kind-type: "";
-    in property <brush> bg-color: Theme.btn;
+    in property <brush> bg-color: Theme.surface-2;
     in property <bool> use-slot-photo: false;
     in property <image> slot-photo;
     in property <bool> show-slot-icon: false;
     in property <image> slot-icon;
     in property <bool> alarm-armed: false;
     in property <string> shortcut-label: "";
+    in property <bool> show-shortcut: true;
+    in property <bool> edit-mode: false;
     callback clicked;
 
+    private property <bool> is-home: root.kind-type == "home";
+    private property <bool> is-back: root.kind-type == "back";
+    private property <bool> is-system: self.is-home || self.is-back;
+    private property <bool> is-empty: root.kind-type == "empty";
     private property <bool> has-label: root.label != "";
-    private property <length> sys-icon-size: 34px;
-    private property <length> slot-icon-size: 30px;
+    // Touche vide en mode édition : emplacement « + » à remplir.
+    private property <bool> placeholder: root.edit-mode && self.is-empty;
+    private property <length> icon-size: 26px;
 
     width: 100%;
     height: 100%;
-    background: touch.has-hover && !root.use-slot-photo ? Theme.btn-hover : bg-color;
+    opacity: root.edit-mode && self.is-system ? 0.35 : 1;
     border-radius: Theme.key-radius;
-    border-width: root.alarm-armed ? 3px : 1.5px;
-    border-color: root.alarm-armed ? #00c853 : Theme.key-border;
     clip: true;
+    background: self.placeholder ? (touch.has-hover ? Theme.accent-bg : transparent)
+        : self.is-system || self.is-empty ? (touch.has-hover ? Theme.surface-3 : Theme.surface-2)
+        : (touch.has-hover && !root.use-slot-photo ? root.bg-color.brighter(0.25) : root.bg-color);
+    border-width: root.alarm-armed ? 2px : 1px;
+    border-color: root.alarm-armed ? Theme.success
+        : self.placeholder ? (touch.has-hover ? Theme.accent : Theme.border-strong)
+        : Theme.border;
 
-    if root.kind-type == "home": Image {
-        source: @image-url("icons/maison.svg");
-        width: sys-icon-size;
-        height: sys-icon-size;
+    // --- Touches système ---
+    if root.is-home: Image {
+        source: @image-url("icons/ui/home.svg");
+        width: 28px;
+        height: 28px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
+        colorize: Theme.accent;
     }
-
-    if root.kind-type == "back": Image {
-        source: @image-url("icons/annuler.svg");
-        width: sys-icon-size;
-        height: sys-icon-size;
+    if root.is-back: Image {
+        source: @image-url("icons/ui/corner-up-left.svg");
+        width: 28px;
+        height: 28px;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
+        colorize: Theme.text-2;
     }
 
-    if root.kind-type != "home" && root.kind-type != "back" && root.use-slot-photo: Image {
+    // --- Emplacement vide en mode édition ---
+    if root.placeholder: Image {
+        source: @image-url("icons/ui/plus.svg");
+        width: 22px;
+        height: 22px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        colorize: touch.has-hover ? Theme.accent : Theme.text-3;
+    }
+
+    // --- Contenu d'une touche configurée ---
+    if !root.is-system && root.use-slot-photo: Image {
         source: root.slot-photo;
         width: parent.width;
         height: parent.height;
         image-fit: cover;
     }
 
-    if root.kind-type != "home" && root.kind-type != "back" && !root.use-slot-photo && root.show-slot-icon: Image {
+    if !root.is-system && !root.is-empty && !root.use-slot-photo && root.show-slot-icon: Image {
         source: root.slot-icon;
-        width: slot-icon-size;
-        height: slot-icon-size;
+        width: root.icon-size;
+        height: root.icon-size;
         x: (parent.width - self.width) / 2;
-        y: has-label ? (parent.height - slot-icon-size - 14px) / 2 : (parent.height - self.height) / 2;
+        y: root.has-label ? (parent.height - self.height) / 2 - 8px : (parent.height - self.height) / 2;
     }
 
-    if root.kind-type != "home" && root.kind-type != "back" && !root.use-slot-photo && !root.show-slot-icon && icon != "": Text {
-        text: icon;
-        font-size: 20px;
-        width: parent.width;
-        horizontal-alignment: center;
-        y: has-label ? (parent.height - 30px) / 2 : (parent.height - 20px) / 2;
+    // Icône par type quand aucune icône personnalisée n'est choisie.
+    if !root.is-system && !root.is-empty && !root.use-slot-photo && !root.show-slot-icon: Image {
+        source: root.kind-type == "folder" ? @image-url("icons/ui/folder.svg")
+            : root.kind-type == "script" ? @image-url("icons/ui/terminal.svg")
+            : root.kind-type == "alarm" ? @image-url("icons/ui/alarm.svg")
+            : @image-url("icons/ui/music.svg");
+        width: root.icon-size;
+        height: root.icon-size;
+        x: (parent.width - self.width) / 2;
+        y: root.has-label ? (parent.height - self.height) / 2 - 8px : (parent.height - self.height) / 2;
+        colorize: #ffffffcc;
     }
 
-    if root.kind-type != "home" && root.kind-type != "back" && has-label: Rectangle {
+    if !root.is-system && root.has-label: Rectangle {
         width: parent.width;
-        height: 16px;
-        y: parent.height - self.height;
+        height: 22px;
+        y: parent.height - self.height - (root.use-slot-photo ? 0px : 4px);
         background: root.use-slot-photo ? #000000aa : transparent;
         Text {
-            text: label;
+            x: 4px;
+            width: parent.width - 8px;
+            text: root.label;
             color: Theme.text;
-            font-size: 9px;
-            font-weight: 700;
-            width: parent.width;
+            font-size: Theme.font-xs;
+            font-weight: 600;
             horizontal-alignment: center;
             vertical-alignment: center;
-            wrap: word-wrap;
+            overflow: elide;
         }
     }
 
-    if root.shortcut-label != "": Rectangle {
-        width: 16px;
-        height: 14px;
-        x: parent.width - self.width - 3px;
-        y: parent.height - self.height - 3px;
-        background: #00000088;
-        border-radius: 3px;
-        Text {
-            text: root.shortcut-label;
-            color: #ccc;
-            font-size: 7px;
-            font-weight: 700;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+    // Lettre de raccourci clavier, discrète, en haut à gauche.
+    if root.show-shortcut && !root.edit-mode && root.shortcut-label != "": Text {
+        x: 7px;
+        y: 4px;
+        text: root.shortcut-label;
+        color: root.is-system || root.is-empty ? Theme.text-3 : #ffffff88;
+        font-size: Theme.font-xs;
+        font-weight: 600;
+    }
+
+    // Pastille « modifier » sur les touches configurées en mode édition.
+    if root.edit-mode && !root.is-system && !root.is-empty: Rectangle {
+        width: 20px;
+        height: 20px;
+        x: parent.width - self.width - 4px;
+        y: 4px;
+        border-radius: 10px;
+        background: Theme.accent;
+        Image {
+            source: @image-url("icons/ui/pencil.svg");
+            width: 12px;
+            height: 12px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            colorize: #ffffff;
         }
     }
 
@@ -123,6 +164,8 @@ export component SoundButton inherits Rectangle {
 
 export component Grid5x3 inherits Rectangle {
     in property <[SlotViewModel]> slots;
+    in property <bool> edit-mode: false;
+    in property <bool> show-shortcuts: true;
     callback slot-clicked(int, int);
 
     VerticalLayout {
@@ -137,7 +180,6 @@ export component Grid5x3 inherits Rectangle {
                 property <SlotViewModel> slot: root.slots[r * 5 + c];
                 SoundButton {
                     label: slot.label;
-                    icon: slot.kind-icon;
                     kind-type: slot.kind;
                     bg-color: slot.bg-color;
                     use-slot-photo: slot.use-slot-photo;
@@ -146,6 +188,8 @@ export component Grid5x3 inherits Rectangle {
                     slot-icon: slot.slot-icon;
                     alarm-armed: slot.alarm-armed;
                     shortcut-label: slot.shortcut-label;
+                    show-shortcut: root.show-shortcuts;
+                    edit-mode: root.edit-mode;
                     clicked => { root.slot-clicked(slot.row, slot.col); }
                 }
             }

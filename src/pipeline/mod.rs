@@ -82,57 +82,36 @@ impl SoundPipeline {
         let out_path = self.paths.sounds.join(&out_name);
 
         let target = self.target_lufs();
-        if start_sec.is_some() || end_sec.is_some() {
-            let start = start_sec.unwrap_or(0.0);
-            let filter = format!("loudnorm=I={target}:TP=-1.0:LRA=11");
-            let mut args = ffmpeg_quiet_args();
-            args.extend([
-                "-y".into(),
-                "-ss".into(),
-                format!("{start}"),
-                "-i".into(),
-                source.display().to_string(),
-            ]);
-            if let Some(end) = end_sec {
-                args.push("-to".into());
-                args.push(format!("{end}"));
-            }
-            args.extend([
-                "-af".into(),
-                filter,
-                "-ac".into(),
-                "2".into(),
-                "-ar".into(),
-                "44100".into(),
-                out_path.display().to_string(),
-            ]);
-            run_ffmpeg(ffmpeg, &args)?;
-        } else {
-            let ext = source
-                .extension()
-                .and_then(|e| e.to_str())
-                .unwrap_or("");
-            if ext.eq_ignore_ascii_case("wav") {
-                normalize_wav(ffmpeg, source, &out_path, target)?;
-            } else {
-                let filter = format!("loudnorm=I={target}:TP=-1.0:LRA=11");
-                run_ffmpeg(
-                    ffmpeg,
-                    &ffmpeg_quiet_args_with(vec![
-                        "-y".into(),
-                        "-i".into(),
-                        source.display().to_string(),
-                        "-af".into(),
-                        filter,
-                        "-ac".into(),
-                        "2".into(),
-                        "-ar".into(),
-                        "44100".into(),
-                        out_path.display().to_string(),
-                    ]),
-                )?;
-            }
+        // Entrée (avec découpe éventuelle). `-t` = durée : avec `-ss` avant `-i`,
+        // un `-to` serait relatif au début de l'extrait et rallongerait le clip.
+        let mut input_args: Vec<String> = Vec::new();
+        if let Some(start) = start_sec.filter(|s| *s > 0.0) {
+            input_args.extend(["-ss".into(), format!("{start}")]);
         }
+        input_args.extend(["-i".into(), source.display().to_string()]);
+        if let Some(end) = end_sec {
+            let dur = end - start_sec.unwrap_or(0.0).max(0.0);
+            if dur <= 0.0 {
+                bail!("sélection vide (fin avant début)");
+            }
+            input_args.extend(["-t".into(), format!("{dur}")]);
+        }
+
+        let filter = loudnorm_filter(ffmpeg, &input_args, target);
+        let tmp = out_path.with_extension("norm.tmp.wav");
+        let mut args = ffmpeg_quiet_args();
+        args.push("-y".into());
+        args.extend(input_args);
+        args.extend(["-af".into(), filter]);
+        args.extend([
+            "-ac".into(),
+            "2".into(),
+            "-ar".into(),
+            "44100".into(),
+            tmp.display().to_string(),
+        ]);
+        run_ffmpeg(ffmpeg, &args)?;
+        std::fs::rename(&tmp, &out_path).context("replace normalized wav")?;
 
         let duration_ms = probe_duration_ms(&self.paths.base, ffmpeg, &out_path).ok();
         // Déjà normalisé via loudnorm — pas de 2e passe d'analyse.
@@ -247,46 +226,85 @@ fn ffmpeg_quiet_args() -> Vec<String> {
     ]
 }
 
-fn ffmpeg_quiet_args_with(extra: Vec<String>) -> Vec<String> {
-    let mut args = ffmpeg_quiet_args();
-    args.extend(extra);
-    args
-}
 
 fn run_ffmpeg(ffmpeg: &Path, args: &[String]) -> Result<()> {
     let mut cmd = Command::new(ffmpeg);
     cmd.args(args);
     configure_subprocess(&mut cmd);
-    let status = cmd.status().context("spawn ffmpeg")?;
-    if !status.success() {
-        bail!("ffmpeg failed: {:?}", args);
+    let output = cmd.output().context("lancer ffmpeg")?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let tail: Vec<&str> = stderr.lines().filter(|l| !l.trim().is_empty()).collect();
+        let tail = tail[tail.len().saturating_sub(3)..].join(" | ");
+        bail!("ffmpeg a échoué : {}", if tail.is_empty() { "erreur inconnue" } else { &tail });
     }
     Ok(())
 }
 
-fn normalize_wav(ffmpeg: &Path, input: &Path, output: &Path, target_lufs: f32) -> Result<()> {
-    let tmp = output.with_extension("norm.tmp.wav");
-    let filter = format!(
-        "loudnorm=I={}:TP=-1.0:LRA=11",
-        target_lufs
-    );
-    run_ffmpeg(
-        ffmpeg,
-        &ffmpeg_quiet_args_with(vec![
-            "-y".into(),
-            "-i".into(),
-            input.display().to_string(),
-            "-af".into(),
-            filter,
-            "-ac".into(),
-            "2".into(),
-            "-ar".into(),
-            "44100".into(),
-            tmp.display().to_string(),
-        ]),
-    )?;
-    std::fs::rename(&tmp, output).context("replace normalized wav")?;
-    Ok(())
+/// Mesures de la 1re passe loudnorm.
+#[derive(Debug, Clone, Copy)]
+struct LoudnormMeasure {
+    input_i: f32,
+    input_tp: f32,
+    input_lra: f32,
+    input_thresh: f32,
+    target_offset: f32,
+}
+
+/// 1re passe : mesure la sonie de l'entrée (`input_args` = options d'entrée, découpe incluse).
+fn measure_loudnorm(ffmpeg: &Path, input_args: &[String], target_lufs: f32) -> Option<LoudnormMeasure> {
+    let mut cmd = Command::new(ffmpeg);
+    // Le JSON de loudnorm est écrit au niveau « info ».
+    cmd.args(["-hide_banner", "-nostats", "-loglevel", "info"]);
+    cmd.args(input_args);
+    cmd.args([
+        "-af",
+        &format!("{STEREO_PRE_FILTER},loudnorm=I={target_lufs}:TP=-1.0:LRA=11:print_format=json"),
+        "-f",
+        "null",
+        "-",
+    ]);
+    configure_subprocess(&mut cmd);
+    let out = cmd.output().ok()?;
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let json = &stderr[stderr.rfind("[Parsed_loudnorm")?..];
+    let field = |k: &str| -> Option<f32> {
+        extract_json_field(json, k)?.replace(',', ".").parse::<f32>().ok()
+    };
+    Some(LoudnormMeasure {
+        input_i: field("input_i")?,
+        input_tp: field("input_tp")?,
+        input_lra: field("input_lra")?,
+        input_thresh: field("input_thresh")?,
+        target_offset: field("target_offset")?,
+    })
+}
+
+/// Passage en stéréo AVANT la mesure : sinon un micro 4 canaux est mesuré sur 4 canaux
+/// puis réduit en stéréo, et le résultat final est ~4 dB trop faible.
+const STEREO_PRE_FILTER: &str = "aformat=channel_layouts=stereo";
+
+/// Filtre de normalisation en 2 passes (précis à ~0,5 LU près).
+/// Une entrée silencieuse n'est que convertie (on n'amplifie pas le bruit de fond).
+fn loudnorm_filter(ffmpeg: &Path, input_args: &[String], target_lufs: f32) -> String {
+    match measure_loudnorm(ffmpeg, input_args, target_lufs) {
+        Some(m) if !m.input_i.is_finite() || m.input_i < -70.0 => {
+            tracing::warn!("entrée silencieuse ({} LUFS) : pas de normalisation", m.input_i);
+            STEREO_PRE_FILTER.to_string()
+        }
+        Some(m) => {
+            // LRA cible ≥ LRA mesurée : sinon loudnorm repasse en mode dynamique (compression, moins précis).
+            let lra = (m.input_lra + 1.0).clamp(11.0, 20.0);
+            format!(
+                "{STEREO_PRE_FILTER},loudnorm=I={target_lufs}:TP=-1.0:LRA={lra}:measured_I={}:measured_TP={}:measured_LRA={}:measured_thresh={}:offset={}:linear=true",
+                m.input_i, m.input_tp, m.input_lra, m.input_thresh, m.target_offset
+            )
+        }
+        None => {
+            tracing::warn!("mesure loudnorm impossible : normalisation en 1 passe");
+            format!("{STEREO_PRE_FILTER},loudnorm=I={target_lufs}:TP=-1.0:LRA=11")
+        }
+    }
 }
 
 fn probe_duration_ms(base: &Path, ffmpeg: &Path, path: &Path) -> Result<i32> {
@@ -310,32 +328,11 @@ fn probe_duration_ms(base: &Path, ffmpeg: &Path, path: &Path) -> Result<i32> {
 }
 
 fn analyze_loudness(ffmpeg: &Path, path: &Path, target_lufs: f32) -> Result<(Option<f32>, f32)> {
-    let mut cmd = Command::new(ffmpeg);
-    cmd.args([
-        "-hide_banner",
-        "-loglevel",
-        "error",
-        "-nostats",
-        "-i",
-        &path.display().to_string(),
-        "-af",
-        &format!("loudnorm=I={target_lufs}:print_format=json"),
-        "-f",
-        "null",
-        "-",
-    ]);
-    configure_subprocess(&mut cmd);
-    let output = cmd.output().ok();
-    if let Some(out) = output {
-        let stderr = String::from_utf8_lossy(&out.stderr);
-        if let Some(input_i) = extract_json_field(&stderr, "input_i") {
-            if let Ok(measured) = input_i.replace(',', ".").parse::<f32>() {
-                let gain = target_lufs - measured;
-                return Ok((Some(measured), gain));
-            }
-        }
+    let input_args = vec!["-i".to_string(), path.display().to_string()];
+    match measure_loudnorm(ffmpeg, &input_args, target_lufs) {
+        Some(m) if m.input_i.is_finite() => Ok((Some(m.input_i), target_lufs - m.input_i)),
+        _ => Ok((None, 0.0)),
     }
-    Ok((None, 0.0))
 }
 
 fn extract_json_field(haystack: &str, key: &str) -> Option<String> {

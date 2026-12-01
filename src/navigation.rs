@@ -29,6 +29,11 @@ impl Navigation {
         self.stack.push(root_id);
     }
 
+    /// Garde les `len` premiers niveaux (au moins la racine).
+    pub fn truncate(&mut self, len: usize) {
+        self.stack.truncate(len.max(1));
+    }
+
     pub fn is_at_root(&self) -> bool {
         self.stack.len() <= 1
     }

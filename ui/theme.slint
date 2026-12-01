@@ -1,23 +1,67 @@
+// Jetons de design communs : couleurs, tailles de texte, espacements, rayons.
+// Règle : le rouge (danger) est réservé à Stop et Supprimer ; l'accent marque
+// l'élément actif / l'action principale. Aucun texte sous 11px.
 export global Theme {
-    out property <brush> bg: #0d0d0d;
-    out property <brush> bezel: #1a1a1a;
-    out property <brush> btn: #2a2a2a;
-    out property <brush> btn-hover: #3d3d3d;
-    out property <brush> accent: #2ecc71;
-    out property <brush> folder: #1565c0;
-    out property <brush> sound: #6a1b9a;
-    out property <brush> tools: #424242;
-    out property <brush> text: #ffffff;
+    // --- Surfaces (du plus sombre au plus clair) ---
+    out property <brush> bg: #111113;          // fond de fenêtre
+    out property <brush> surface-1: #18181b;   // barres (haut / lecture)
+    out property <brush> surface-2: #1f1f23;   // touches, champs
+    out property <brush> surface-3: #2a2a2f;   // survol, sélection
+    out property <brush> border: #2c2c30;
+    out property <brush> border-strong: #3a3a40;
+
+    // --- Texte ---
+    out property <brush> text: #ececee;
+    out property <brush> text-2: #a8a8b0;      // secondaire
+    out property <brush> text-3: #6b6b73;      // indices, lettres de raccourci
     out property <brush> text-dark: #111111;
-    out property <brush> bar: #141414;
-    out property <brush> danger: #e63946;
-    out property <brush> key-border: #505050;
+
+    // --- Rôles ---
+    out property <brush> accent: #4a8fe7;
+    out property <brush> accent-hover: #6aa3ee;
+    out property <brush> accent-bg: #1d2533;   // bandeau / fond teinté accent
+    out property <brush> accent-text: #b5d4f4;
+    out property <brush> danger: #e5484d;
+    out property <brush> danger-hover: #f06468;
+    out property <brush> danger-bg: #3a1d1f;
+    out property <brush> danger-text: #ff8a8a;
+    out property <brush> success: #30a46c;
+
+    // --- Compatibilité (anciens noms utilisés par les fenêtres de réglages) ---
+    out property <brush> bezel: #18181b;
+    out property <brush> btn: #2a2a2f;
+    out property <brush> btn-hover: #34343a;
+    out property <brush> bar: #18181b;
+    out property <brush> key-border: #3a3a40;
+    out property <brush> folder: #1565c0;
+    out property <brush> sound: #5b4bb7;
+    out property <brush> tools: #2a2a2f;
+
+    // --- Typographie ---
+    out property <length> font-xs: 11px;
+    out property <length> font-sm: 12px;
+    out property <length> font-md: 13px;
+    out property <length> font-lg: 16px;
+    out property <length> font-xl: 20px;
+
+    // --- Espacements / rayons ---
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 12px;
+    out property <length> sp-4: 16px;
+    out property <length> radius-sm: 6px;
+    out property <length> radius: 8px;
+    out property <length> radius-lg: 12px;
+
+    // --- Tailles de composants ---
     out property <length> key-size: 72px;
     out property <length> mini-key-size: 44px;
-    out property <length> header-btn-size: 40px;
-    out property <length> stop-width: 56px;
-    out property <length> stop-height: 28px;
+    out property <length> icon-btn-size: 30px;
+    out property <length> header-btn-size: 30px;
+    out property <length> control-h: 32px;
+    out property <length> stop-width: 72px;
+    out property <length> stop-height: 32px;
     out property <length> key-gap: 8px;
-    out property <length> key-radius: 14px;
+    out property <length> key-radius: 12px;
     out property <length> pad: 6px;
 }

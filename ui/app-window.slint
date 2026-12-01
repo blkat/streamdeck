@@ -1,12 +1,12 @@
 import { Theme } from "theme.slint";
 import { Grid5x3, SlotViewModel } from "grid.slint";
 import { DeckKey } from "deck-key.slint";
-import { HeaderBtn } from "header-btn.slint";
+import { SettingsPanel } from "settings-panel.slint";
 import { LibraryRow } from "library-row.slint";
 import { ImageLibraryRow } from "image-library-row.slint";
 import { ClipTimeline } from "clip-timeline.slint";
 import { IconPickBtn } from "icon-pick-btn.slint";
-import { AppTopBar } from "window-chrome.slint";
+import { AppTopBar, PlaybackBar, Crumb } from "window-chrome.slint";
 import { ActionBtn } from "action-btn.slint";
 import { ModalBtn, ModalCloseBtn, ModalDeleteBtn, ModalFooterClose, ModalFooterSaveClose } from "modal-footer.slint";
 import { Button, Slider, LineEdit, ComboBox, ListView, ScrollView, CheckBox } from "std-widgets.slint";
@@ -28,6 +28,13 @@ export component AppWindow inherits Window {
     in-out property <bool> edit-mode: false;
     in-out property <string> status-text: "";
     in-out property <string> page-path: "/accueil";
+    in-out property <[Crumb]> page-crumbs;
+    in-out property <bool> can-go-back: false;
+    // Barre de lecture
+    in-out property <string> now-playing: "";
+    in-out property <float> playback-progress: 0;
+    in-out property <bool> show-shortcut-labels: true;
+    in-out property <bool> settings-show-shortcut-labels: true;
     in-out property <bool> show-library: false;
     in-out property <bool> library-pick-mode: false;
     in-out property <bool> show-image-library: false;
@@ -38,11 +45,10 @@ export component AppWindow inherits Window {
     in-out property <string> image-library-name: "";
     in-out property <image> image-library-thumb;
     in-out property <bool> show-settings: false;
-    in-out property <bool> show-app-settings: false;
+    in-out property <string> settings-section: "audio";
     in-out property <bool> show-capture: false;
     in-out property <bool> show-clip-editor: false;
     in-out property <bool> show-url-clip: false;
-    in-out property <bool> show-tools-menu: false;
     in-out property <bool> show-slot-editor: false;
 
     in-out property <[string]> library-titles;
@@ -91,6 +97,15 @@ export component AppWindow inherits Window {
     in-out property <string> capture-device-hint: "";
     in-out property <string> capture-source: "microphone";
     in-out property <bool> capture-loopback-available: false;
+    // Périphériques de la source courante ; index 0 = défaut système.
+    in-out property <[string]> capture-devices: [];
+    in-out property <int> capture-device-index: 0;
+    // Sorties de diffusion ; index 0 = défaut système.
+    in-out property <[string]> settings-output-devices: [];
+    in-out property <int> settings-output-device-index: 0;
+    // Bandeau de message (info / erreur), superposé : ne décale pas la mise en page.
+    in-out property <string> toast-text: "";
+    in-out property <bool> toast-error: false;
 
     in-out property <string> slot-editor-label: "";
     in-out property <string> slot-editor-shortcut-label: "A";
@@ -147,14 +162,15 @@ export component AppWindow inherits Window {
     callback slot-clicked(int, int);
     callback volume-changed(float);
     callback stop-audio();
+    callback toggle-mute();
+    callback nav-back();
+    callback nav-to(int);
     callback toggle-edit();
     callback refresh-grid();
     callback open-library();
     callback close-library();
     callback open-settings();
     callback close-settings();
-    callback open-app-settings();
-    callback close-app-settings();
     callback open-capture();
     callback close-capture();
     callback capture-record-toggle();
@@ -162,6 +178,8 @@ export component AppWindow inherits Window {
     callback capture-save();
     callback capture-refine();
     callback capture-set-source(string);
+    callback capture-set-device(int);
+    callback toast-dismiss();
     callback open-clip-editor();
     callback close-clip-editor();
     callback clip-browse();
@@ -189,7 +207,7 @@ export component AppWindow inherits Window {
     callback image-library-preview();
     callback image-library-choose();
     callback slot-open-image-library();
-    callback settings-save();
+    callback settings-changed();
     callback slot-editor-save();
     callback slot-editor-close();
     callback slot-set-kind-empty();
@@ -220,8 +238,6 @@ export component AppWindow inherits Window {
     callback slot-create-folder();
     callback slot-shortcut-capture-start();
     callback slot-shortcut-reset-default();
-    callback open-tools-menu();
-    callback close-tools-menu();
     callback window-drag();
     callback window-quit();
 
@@ -234,133 +250,44 @@ export component AppWindow inherits Window {
 
         main-content := VerticalLayout {
             width: parent.width;
-            padding-left: 8px;
-            padding-right: 8px;
-            padding-top: 2px;
-            padding-bottom: 2px;
-            spacing: 3px;
-            alignment: start;
+            height: parent.height;
+            padding: 0;
+            spacing: 0;
 
-        AppTopBar {
-            page-path: root.page-path;
-            edit-mode: root.edit-mode;
-            drag-request => { root.window-drag(); }
-            quit => { root.window-quit(); }
-            open-settings => { root.open-settings(); }
-            toggle-edit => { root.toggle-edit(); }
-        }
+            AppTopBar {
+                crumbs: root.page-crumbs;
+                can-go-back: root.can-go-back;
+                edit-mode: root.edit-mode;
+                drag-request => { root.window-drag(); }
+                quit => { root.window-quit(); }
+                open-settings => { root.open-settings(); }
+                toggle-edit => { root.toggle-edit(); }
+                nav-back => { root.nav-back(); }
+                nav-to(i) => { root.nav-to(i); }
+            }
 
-        if root.edit-mode: Rectangle {
-            height: 2px;
-            width: 100%;
-            background: Theme.accent;
-            border-radius: 1px;
-        }
-
-        HorizontalLayout {
-            alignment: center;
             Rectangle {
-                background: Theme.bezel;
-                border-radius: 12px;
-                border-width: 2px;
-                border-color: Theme.key-border;
-                VerticalLayout {
-                    padding: 10px;
-                    alignment: center;
-                    Grid5x3 {
-                        slots: root.grid-slots;
-                        slot-clicked(row, col) => { root.slot-clicked(row, col); }
-                    }
+                vertical-stretch: 1;
+                Grid5x3 {
+                    slots: root.grid-slots;
+                    edit-mode: root.edit-mode;
+                    show-shortcuts: root.show-shortcut-labels;
+                    slot-clicked(row, col) => { root.slot-clicked(row, col); }
                 }
             }
-        }
 
-        HorizontalLayout {
-            width: 100%;
-            spacing: 6px;
-            alignment: center;
-            Rectangle {
-                width: Theme.stop-width;
-                height: Theme.stop-height;
-                background: stop-touch.has-hover ? #ff5252 : Theme.danger;
-                border-radius: 6px;
-                border-width: 1px;
-                border-color: Theme.key-border;
-                Text {
-                    text: "STOP";
-                    color: white;
-                    font-size: 9px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                    vertical-alignment: center;
-                    letter-spacing: 0.5px;
+            PlaybackBar {
+                now-playing: root.now-playing;
+                progress: root.playback-progress;
+                volume: root.global-volume;
+                stop => { root.stop-audio(); }
+                volume-changed(v) => {
+                    root.global-volume = v;
+                    root.volume-changed(v);
                 }
-                stop-touch := TouchArea {
-                    width: 100%;
-                    height: 100%;
-                    clicked => { root.stop-audio(); }
-                }
-            }
-            Rectangle {
-                width: 180px;
-                height: 36px;
-                background: Theme.bar;
-                border-radius: 6px;
-                VerticalLayout {
-                    padding: 6px;
-                    alignment: center;
-                    Text { text: @tr("Volume"); color: #888; font-size: 8px; }
-                    Slider {
-                        minimum: 0;
-                        maximum: 1;
-                        value: root.global-volume;
-                        changed(vol) => {
-                            root.global-volume = vol;
-                            root.volume-changed(vol);
-                        }
-                    }
-                }
+                toggle-mute => { root.toggle-mute(); }
             }
         }
-        }
-
-    if root.show-tools-menu: Rectangle {
-        width: 100%;
-        height: 100%;
-        background: #000000cc;
-        TouchArea { clicked => { root.close-tools-menu(); } }
-        Rectangle {
-            width: min(360px, parent.width - 20px);
-            height: min(280px, parent.height - 20px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            border-width: 2px;
-            border-color: #000;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
-                Text {
-                    text: @tr("Tools");
-                    color: Theme.text;
-                    font-size: 12px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-                HorizontalLayout {
-                    spacing: Theme.key-gap;
-                    alignment: center;
-                    DeckKey { title: "Capture"; icon: "🎤"; key-color: #c62828; activated => { root.open-capture(); } }
-                    DeckKey { title: "Clip"; icon: "✂"; key-color: #ef6c00; activated => { root.open-clip-editor(); } }
-                    DeckKey { title: "URL"; icon: "🔗"; key-color: #0277bd; activated => { root.open-url-clip(); } }
-                }
-                ModalFooterClose {
-                    close => { root.close-tools-menu(); }
-                }
-            }
-        }
-    }
 
     if root.show-slot-editor: Rectangle {
         width: 100%;
@@ -962,191 +889,40 @@ export component AppWindow inherits Window {
         }
     }
 
-    if root.show-settings: Rectangle {
+    if root.show-settings: SettingsPanel {
         width: 100%;
         height: 100%;
-        background: #000000cc;
-        Rectangle {
-            width: min(340px, parent.width - 20px);
-            height: min(300px, parent.height - 24px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 10px;
-                Text {
-                    text: @tr("Settings");
-                    color: Theme.text;
-                    font-size: 12px;
-                    font-weight: 700;
-                    horizontal-alignment: center;
-                }
-                HorizontalLayout {
-                    spacing: Theme.key-gap;
-                    alignment: center;
-                    DeckKey {
-                        title: @tr("Sounds");
-                        icon: "♪";
-                        key-color: Theme.sound;
-                        activated => { root.open-library(); }
-                    }
-                    DeckKey {
-                        title: @tr("Images");
-                        icon: "🖼";
-                        key-color: Theme.accent;
-                        activated => { root.open-image-library(); }
-                    }
-                }
-                HorizontalLayout {
-                    spacing: Theme.key-gap;
-                    alignment: center;
-                    DeckKey {
-                        title: @tr("Tools");
-                        icon: "🛠";
-                        key-color: Theme.tools;
-                        activated => { root.open-tools-menu(); }
-                    }
-                    DeckKey {
-                        title: @tr("Application");
-                        icon: "⚙";
-                        key-color: #455a64;
-                        activated => { root.open-app-settings(); }
-                    }
-                }
-                ModalFooterClose {
-                    close => { root.close-settings(); }
-                }
-            }
-        }
+        section <=> root.settings-section;
+        output-devices: root.settings-output-devices;
+        output-device-index <=> root.settings-output-device-index;
+        policy <=> root.settings-policy;
+        max-channels <=> root.settings-max-channels;
+        lufs <=> root.settings-lufs;
+        capture-max-s <=> root.settings-capture-max-s;
+        grid-shortcuts <=> root.settings-grid-shortcuts-enabled;
+        show-letters <=> root.settings-show-shortcut-labels;
+        always-on-top <=> root.settings-always-on-top;
+        language <=> root.settings-language;
+        shell-powershell <=> root.settings-shell-powershell;
+        shell-cmd <=> root.settings-shell-cmd;
+        shell-bash <=> root.settings-shell-bash;
+        shell-python <=> root.settings-shell-python;
+        changed => { root.settings-changed(); }
+        close => { root.close-settings(); }
+        drag => { root.window-drag(); }
+        open-library => { root.open-library(); }
+        open-image-library => { root.open-image-library(); }
+        open-capture => { root.open-capture(); }
+        open-clip => { root.open-clip-editor(); }
+        open-url => { root.open-url-clip(); }
     }
-
-    if root.show-app-settings: Rectangle {
-        width: 100%;
-        height: 100%;
-        background: #000000cc;
-        Rectangle {
-            width: min(380px, parent.width - 20px);
-            height: min(730px, parent.height - 24px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                Text {
-                    text: @tr("Application settings");
-                    color: Theme.text;
-                    font-size: 12px;
-                    font-weight: 700;
-                }
-                VerticalLayout {
-                    spacing: 8px;
-                    Text { text: @tr("Audio playback"); color: #aaa; font-size: 9px; }
-                        HorizontalLayout {
-                            Text { text: @tr("Policy"); color: #ccc; font-size: 9px; vertical-alignment: center; }
-                            ComboBox {
-                                model: ["stop_previous", "overlap", "limited"];
-                                current-value <=> root.settings-policy;
-                            }
-                        }
-                        Text {
-                            text: @tr("stop_previous = stop current sound; overlap = layer sounds; limited = cap concurrent sounds.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        Text { text: @tr("Max channels (e.g. 3)"); color: #ccc; font-size: 9px; }
-                        LineEdit { text <=> root.settings-max-channels; placeholder-text: "3"; }
-                        Text {
-                            text: @tr("Maximum sounds playing at once. Used only in « limited » mode. 3 = at most three concurrent sounds.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        Text { text: @tr("Target loudness LUFS (e.g. -16)"); color: #ccc; font-size: 9px; }
-                        LineEdit { text <=> root.settings-lufs; placeholder-text: "-16"; }
-                        Text {
-                            text: @tr("Target loudness on import (file, URL, capture). -16 = loud (broadcast); -23 = quieter. ffmpeg normalizes to this value (ffmpeg required).");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        Text { text: @tr("Max capture duration (seconds, e.g. 60)"); color: #ccc; font-size: 9px; }
-                        LineEdit { text <=> root.settings-capture-max-s; placeholder-text: "60"; }
-                        Text {
-                            text: @tr("Maximum length of a mic or PC recording. 60 = one minute max, then auto-stop.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        Text { text: @tr("Script interpreters (empty = auto-detect)"); color: #aaa; font-size: 9px; }
-                        LineEdit {
-                            text <=> root.settings-shell-powershell;
-                            placeholder-text: @tr("PowerShell (e.g. C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe)");
-                        }
-                        LineEdit {
-                            text <=> root.settings-shell-cmd;
-                            placeholder-text: @tr("CMD (e.g. C:\\Windows\\System32\\cmd.exe)");
-                        }
-                        LineEdit {
-                            text <=> root.settings-shell-bash;
-                            placeholder-text: @tr("Bash (e.g. /bin/bash or C:\\Program Files\\Git\\bin\\bash.exe)");
-                        }
-                        LineEdit {
-                            text <=> root.settings-shell-python;
-                            placeholder-text: @tr("Python (e.g. python, python3, C:\\Python312\\python.exe)");
-                        }
-                        Text { text: @tr("Window"); color: #aaa; font-size: 9px; }
-                    CheckBox {
-                        text: @tr("Enable grid shortcuts");
-                        checked <=> root.settings-grid-shortcuts-enabled;
-                    }
-                    Text {
-                        text: @tr("Row 1: A Z E R T — Row 2: Q S D F G — Row 3: W X C V B (AZERTY positions).");
-                        color: #888;
-                        font-size: 8px;
-                        wrap: word-wrap;
-                    }
-                    CheckBox {
-                        text: @tr("Keep Streamdeck on top");
-                        checked <=> root.settings-always-on-top;
-                    }
-                    Text { text: @tr("Language"); color: #aaa; font-size: 9px; }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        alignment: start;
-                        DeckKey {
-                            mini: true;
-                            title: "English";
-                            key-color: root.settings-language == "en" ? Theme.accent : Theme.btn;
-                            activated => { root.settings-language = "en"; }
-                        }
-                        DeckKey {
-                            mini: true;
-                            title: "Français";
-                            key-color: root.settings-language == "fr" ? Theme.accent : Theme.btn;
-                            activated => { root.settings-language = "fr"; }
-                        }
-                    }
-                }
-                ModalFooterSaveClose {
-                    save => { root.settings-save(); }
-                    close => { root.close-app-settings(); }
-                }
-            }
-        }
-    }
-
     if root.show-capture: Rectangle {
         width: 100%;
         height: 100%;
         background: #000000cc;
         Rectangle {
             width: min(440px, parent.width - 20px);
-            height: min(480px, parent.height - 20px);
+            height: min(540px, parent.height - 20px);
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             background: Theme.bezel;
@@ -1178,6 +954,17 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
+                    text: root.capture-source == "loopback" ? @tr("Output to record") : @tr("Microphone");
+                    color: #888;
+                    font-size: 9px;
+                }
+                ComboBox {
+                    model: root.capture-devices;
+                    current-index: root.capture-device-index;
+                    enabled: root.capture-state != "recording";
+                    selected(_) => { root.capture-set-device(self.current-index); }
+                }
+                Text {
                     text: root.capture-device-hint;
                     color: #ffb703;
                     font-size: 9px;
@@ -1185,14 +972,17 @@ export component AppWindow inherits Window {
                 }
                 Text {
                     text: root.capture-source == "loopback"
-                        ? @tr("Music, games and browser audio are recorded (speaker output).")
+                        ? @tr("Records everything this output plays: browser, YouTube, music, games… Start REC, then play the sound.")
                         : @tr("The microphone records your voice or a sound near the mic.");
                     color: #888;
                     font-size: 8px;
                     wrap: word-wrap;
                 }
                 Text {
-                    text: root.capture-state == "recording" ? @tr("● Recording") : root.capture-state == "ready" ? @tr("✓ Done") : @tr("Press REC");
+                    text: root.capture-state == "recording" ? @tr("● Recording")
+                        : root.capture-state == "ready" ? @tr("✓ Done")
+                        : root.capture-state == "saving" ? @tr("Normalizing and saving…")
+                        : @tr("Press REC");
                     color: #888;
                     font-size: 9px;
                     horizontal-alignment: center;
@@ -1627,6 +1417,46 @@ export component AppWindow inherits Window {
                 }
             }
         }
+    }
+
+    // Bandeau de message, au-dessus de la barre de lecture (ne masque pas Stop).
+    if root.toast-text != "": Rectangle {
+        width: min(460px, parent.width - 16px);
+        height: toast-layout.preferred-height;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 56px;
+        background: root.toast-error ? Theme.danger-bg : Theme.surface-3;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: root.toast-error ? Theme.danger : Theme.border-strong;
+        drop-shadow-blur: 12px;
+        drop-shadow-color: #00000099;
+        toast-layout := HorizontalLayout {
+            padding-left: Theme.sp-3;
+            padding-right: Theme.sp-2;
+            padding-top: Theme.sp-2;
+            padding-bottom: Theme.sp-2;
+            spacing: Theme.sp-2;
+            Text {
+                text: root.toast-text;
+                color: root.toast-error ? Theme.danger-text : Theme.text;
+                font-size: Theme.font-sm;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if root.toast-error: VerticalLayout {
+                alignment: center;
+                Image {
+                    source: @image-url("icons/ui/x.svg");
+                    width: 14px;
+                    height: 14px;
+                    colorize: Theme.danger-text;
+                }
+            }
+        }
+        // Seules les erreurs captent le clic (fermeture) ; une info laisse passer les clics.
+        if root.toast-error: TouchArea { clicked => { root.toast-dismiss(); } }
     }
     }
 }

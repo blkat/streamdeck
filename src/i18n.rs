@@ -174,3 +174,8 @@ pub fn url_too_long(time: &str) -> String {
 pub fn root_page_name() -> &'static str {
     pick("Home", "Accueil")
 }
+
+/// Choisit le texte selon la langue courante de l'interface.
+pub fn tr(en: &str, fr: &str) -> String {
+    pick(en, fr).to_string()
+}

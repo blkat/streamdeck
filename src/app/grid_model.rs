@@ -10,10 +10,12 @@ use slint::Image;
 use std::path::Path;
 
 const DEFAULT_BTN: (u8, u8, u8) = (0xff, 0x98, 0x00);
-const EMPTY_BTN: (u8, u8, u8) = (0x1a, 0x1a, 0x1a);
+const EMPTY_BTN: (u8, u8, u8) = (0x1f, 0x1f, 0x23);
 
 pub const DEFAULT_SLOT_COLOR: &str = "#ff9800";
-pub const NEUTRAL_SLOT_COLOR: &str = "#1a1a1a";
+pub const NEUTRAL_SLOT_COLOR: &str = "#2a2a2f";
+/// Ancien gris neutre (plus sombre que les touches vides) : remplacé à l'affichage.
+const LEGACY_NEUTRAL: &str = "#1a1a1a";
 pub const DEFAULT_SLOT_ICON: &str = "aide";
 
 pub fn default_color_for_kind(kind: SlotKind) -> &'static str {
@@ -85,7 +87,10 @@ pub fn build_grid_slots(
                     let hex: &str = if s.kind == SlotKind::Alarm && s.alarm_armed {
                         "#00c853"
                     } else {
-                        s.color_hex.as_deref().unwrap_or(default_hex)
+                        s.color_hex
+                            .as_deref()
+                            .filter(|c| !c.eq_ignore_ascii_case(LEGACY_NEUTRAL))
+                            .unwrap_or(default_hex)
                     };
                     let armed = s.kind == SlotKind::Alarm && s.alarm_armed;
                     if s.kind == SlotKind::Empty {
@@ -226,28 +231,18 @@ fn default_label(s: &Slot) -> String {
         SlotKind::Alarm => {
             if is_timer_mode(&s.alarm_mode) {
                 let mins = s.alarm_minutes.unwrap_or(0);
-                let prefix = if s.alarm_armed { "▶" } else { "⏱" };
-                if let Some(lbl) = s.label.clone().filter(|l| !l.is_empty()) {
-                    format!("{prefix} {lbl}")
-                } else {
-                    format!("{prefix} {mins} min")
-                }
+                // L'icône d'alarme et la bordure verte (armée) suffisent : pas d'émoji.
+                s.label
+                    .clone()
+                    .filter(|l| !l.is_empty())
+                    .unwrap_or_else(|| format!("{mins} min"))
             } else if let Some(lbl) = s.label.clone().filter(|l| !l.is_empty()) {
-                if s.alarm_armed {
-                    format!("▶ {lbl}")
-                } else {
-                    lbl
-                }
-            } else if s.alarm_armed {
-                s.alarm_time
-                    .as_deref()
-                    .map(|t| format!("▶ {t}"))
-                    .unwrap_or_else(|| format!("▶ {}", crate::i18n::alarm_default_label()))
+                lbl
             } else {
                 s.alarm_time
                     .as_deref()
-                    .map(|t| format!("⏰ {t}"))
-                    .unwrap_or_else(|| crate::i18n::alarm_default_label())
+                    .map(str::to_string)
+                    .unwrap_or_else(crate::i18n::alarm_default_label)
             }
         }
         SlotKind::Empty => String::new(),

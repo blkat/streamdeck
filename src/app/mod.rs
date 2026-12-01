@@ -42,21 +42,18 @@ use crate::AppWindow;
 /// Fenêtre principale compacte (grille + barre + volume).
 const COMPACT_WINDOW_W: u32 = 520;
 const COMPACT_WINDOW_H: u32 = 362;
-const SETTINGS_MODAL_W: u32 = 340;
-const SETTINGS_MODAL_H: u32 = 300;
-const APP_SETTINGS_MODAL_W: u32 = 380;
-const APP_SETTINGS_MODAL_H: u32 = 730;
+/// Panneau de réglages : taille fixe pour toutes les sections.
+const SETTINGS_MODAL_W: u32 = 620;
+const SETTINGS_MODAL_H: u32 = 460;
 const SLOT_EDITOR_MODAL_W: u32 = 480;
 const SLOT_EDITOR_MODAL_H_MIN: u32 = 300;
 const SLOT_EDITOR_MODAL_H_MAX: u32 = 1020;
-const TOOLS_MODAL_W: u32 = 360;
-const TOOLS_MODAL_H: u32 = 280;
 const LIBRARY_MODAL_W: u32 = 420;
 const LIBRARY_MODAL_H: u32 = 520;
 const IMAGE_LIBRARY_MODAL_W: u32 = 460;
 const IMAGE_LIBRARY_MODAL_H: u32 = 600;
 const CAPTURE_MODAL_W: u32 = 440;
-const CAPTURE_MODAL_H: u32 = 480;
+const CAPTURE_MODAL_H: u32 = 540;
 const CLIP_MODAL_W: u32 = 560;
 const CLIP_MODAL_H: u32 = 580;
 const URL_MODAL_W: u32 = 560;
@@ -65,8 +62,6 @@ const URL_MODAL_H: u32 = 580;
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum UtilityModal {
     Settings,
-    AppSettings,
-    Tools,
     Library,
     ImageLibrary,
     Capture,
@@ -87,6 +82,16 @@ pub struct Application {
     recording: RefCell<Option<RecordingSession>>,
     last_capture_wav: RefCell<Option<PathBuf>>,
     capture_poll: RefCell<Option<Timer>>,
+    /// Sauvegarde de capture en cours (ffmpeg dans un thread).
+    capture_saving: RefCell<bool>,
+    /// Sorties listées dans les réglages (alignées sur l'index ComboBox - 1).
+    output_device_choices: RefCell<Vec<String>>,
+    /// Masque automatiquement le bandeau de message.
+    toast_timer: Timer,
+    /// Met à jour la progression du son en cours (barre de lecture).
+    playback_timer: Rc<Timer>,
+    /// Volume à rétablir après une coupure.
+    volume_before_mute: RefCell<f32>,
     /// Taille fenêtre avant ouverture d’un modal (réglages, éditeur de touche, etc.).
     window_size_before_overlay: RefCell<Option<(u32, u32)>>,
     alarm_tracker: RefCell<AlarmFireTracker>,
@@ -126,12 +131,15 @@ pub fn run() -> Result<()> {
         .and_then(|v| v.parse().ok())
         .unwrap_or(-16.0);
 
-    let audio = Arc::new(Mutex::new(crate::audio::AudioEngine::new(
+    let output_device = repo.get_setting("output_device")?.unwrap_or_default();
+    let (engine, output_warning) = crate::audio::AudioEngine::new(
         paths.clone(),
         policy,
         max_ch,
         global_vol,
-    )?));
+        &output_device,
+    )?;
+    let audio = Arc::new(Mutex::new(engine));
     let pipeline = SoundPipeline::new(paths.clone(), lufs);
 
     let ui = AppWindow::new().context("create UI")?;
@@ -159,6 +167,11 @@ pub fn run() -> Result<()> {
         recording: RefCell::new(None),
         last_capture_wav: RefCell::new(None),
         capture_poll: RefCell::new(None),
+        capture_saving: RefCell::new(false),
+        output_device_choices: RefCell::new(Vec::new()),
+        toast_timer: Timer::default(),
+        playback_timer: Rc::new(Timer::default()),
+        volume_before_mute: RefCell::new(global_vol),
         window_size_before_overlay: RefCell::new(None),
         alarm_tracker: RefCell::new(AlarmFireTracker::new()),
         alarm_poll: RefCell::new(None),
@@ -190,6 +203,12 @@ pub fn run() -> Result<()> {
     app.apply_native_window_chrome();
     #[cfg(windows)]
     apply_windows_rounded_corners(&app.ui.window());
+    if let Some(w) = output_warning {
+        app.show_error(crate::i18n::tr(
+            &format!("Audio output: {w}"),
+            &format!("Sortie audio : {w}"),
+        ));
+    }
 
     app.ui.run().context("run UI")?;
     app.save_window_size()?;
@@ -205,7 +224,7 @@ fn init_logging() {
 fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_slot_clicked(move |row, col| {
-        let _ = a.handle_slot_click(row, col);
+        a.report(a.handle_slot_click(row, col));
     });
 
     let a = app.clone();
@@ -214,7 +233,13 @@ fn wire_callbacks(app: Rc<Application>) {
     });
 
     let a = app.clone();
-    app.ui.on_stop_audio(move || a.audio.lock().unwrap().stop_all());
+    app.ui.on_stop_audio(move || a.stop_audio());
+    let a = app.clone();
+    app.ui.on_toggle_mute(move || a.report(a.toggle_mute()));
+    let a = app.clone();
+    app.ui.on_nav_back(move || a.report(a.nav_back()));
+    let a = app.clone();
+    app.ui.on_nav_to(move |i| a.report(a.nav_to(i)));
 
     let a = app.clone();
     app.ui.on_toggle_edit(move || a.toggle_edit());
@@ -245,7 +270,7 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_library_choose(move || {
         if let Err(e) = a.library_choose() {
-            a.set_status(SharedString::from(format!("Bibliothèque : {e:#}")));
+            a.show_error(format!("Bibliothèque : {e:#}"));
         }
     });
     let a = app.clone();
@@ -267,26 +292,26 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_image_library_add_file(move || {
         if let Err(e) = a.image_library_add_file() {
-            a.set_status(SharedString::from(format!("Image : {e:#}")));
+            a.show_error(format!("Image : {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_image_library_add_url(move |url| {
         if let Err(e) = a.image_library_add_url(url.as_str()) {
-            a.set_status(SharedString::from(format!("Image : {e:#}")));
+            a.show_error(format!("Image : {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_image_library_delete(move || {
-        let _ = a.image_library_delete();
+        a.report(a.image_library_delete());
     });
     let a = app.clone();
     app.ui.on_image_library_preview(move || {
-        let _ = a.image_library_preview_thumb();
+        a.report(a.image_library_preview_thumb());
     });
     let a = app.clone();
     app.ui.on_image_library_choose(move || {
-        let _ = a.image_library_choose();
+        a.report(a.image_library_choose());
     });
     let a = app.clone();
     app.ui.on_slot_open_image_library(move || {
@@ -301,13 +326,8 @@ fn wire_callbacks(app: Rc<Application>) {
     app.ui
         .on_close_settings(move || a.close_utility_modal(UtilityModal::Settings));
     let a = app.clone();
-    app.ui.on_open_app_settings(move || a.open_app_settings_ui());
-    let a = app.clone();
-    app.ui
-        .on_close_app_settings(move || a.close_utility_modal(UtilityModal::AppSettings));
-    let a = app.clone();
-    app.ui.on_settings_save(move || {
-        let _ = a.save_settings();
+    app.ui.on_settings_changed(move || {
+        a.report(a.apply_settings());
     });
 
     let a = app.clone();
@@ -322,6 +342,12 @@ fn wire_callbacks(app: Rc<Application>) {
         a.set_capture_source(&src);
     });
     let a = app.clone();
+    app.ui.on_capture_set_device(move |idx| {
+        a.set_capture_device(idx);
+    });
+    let a = app.clone();
+    app.ui.on_toast_dismiss(move || a.hide_toast());
+    let a = app.clone();
     app.ui.on_close_capture(move || {
         a.cancel_capture();
         a.close_utility_modal(UtilityModal::Capture);
@@ -329,7 +355,7 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_capture_record_toggle(move || {
         if let Err(e) = Application::capture_toggle(&a) {
-            a.set_status(SharedString::from(format!("Micro : {e:#}")));
+            a.show_error(format!("Micro : {e:#}"));
         }
     });
     let a = app.clone();
@@ -337,12 +363,12 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_capture_save(move || {
         if let Err(e) = a.capture_save() {
-            a.set_status(SharedString::from(format!("Sauvegarde : {e:#}")));
+            a.show_error(format!("Sauvegarde : {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_capture_refine(move || {
-        let _ = a.capture_refine();
+        a.report(a.capture_refine());
     });
 
     let a = app.clone();
@@ -372,13 +398,13 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_clip_preview_selection(move || {
         if let Err(e) = a.clip_preview_selection() {
-            a.set_status(SharedString::from(format!("Clip : {e:#}")));
+            a.show_error(format!("Clip : {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_clip_export(move || {
         if let Err(e) = a.clip_export() {
-            a.set_status(SharedString::from(format!("Clip : {e:#}")));
+            a.show_error(format!("Clip : {e:#}"));
         }
     });
 
@@ -409,40 +435,40 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_url_preview_selection(move || {
         if let Err(e) = a.url_preview_selection() {
-            a.set_status(SharedString::from(format!("URL : {e:#}")));
+            a.show_error(format!("URL : {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_url_extract(move || {
         if let Err(e) = a.url_extract() {
-            a.set_status(SharedString::from(format!("URL : {e:#}")));
+            a.show_error(format!("URL : {e:#}"));
         }
     });
 
     let a = app.clone();
     app.ui.on_library_add_file(move || {
         if let Err(e) = a.library_add_file() {
-            a.set_status(SharedString::from(format!("Import impossible: {e:#}")));
+            a.show_error(format!("Import impossible: {e:#}"));
         }
     });
     let a = app.clone();
     app.ui.on_library_delete(move || {
-        let _ = a.library_delete();
+        a.report(a.library_delete());
     });
     let a = app.clone();
     app.ui.on_library_preview(move || {
-        let _ = a.library_preview();
+        a.report(a.library_preview());
     });
 
     let a = app.clone();
     app.ui.on_slot_editor_save(move || {
-        let _ = a.slot_editor_save();
+        a.report(a.slot_editor_save());
     });
     let a = app.clone();
     app.ui.on_slot_editor_close(move || a.close_slot_editor());
     let a = app.clone();
     app.ui.on_slot_create_folder(move || {
-        let _ = a.create_folder_page();
+        a.report(a.create_folder_page());
     });
     let a = app.clone();
     app.ui.on_slot_shortcut_capture_start(move || {
@@ -454,12 +480,6 @@ fn wire_callbacks(app: Rc<Application>) {
             a.reset_editor_shortcut_to_default(row, col);
         }
     });
-    let a = app.clone();
-    app.ui
-        .on_open_tools_menu(move || a.open_utility_modal(UtilityModal::Tools));
-    let a = app.clone();
-    app.ui
-        .on_close_tools_menu(move || a.close_utility_modal(UtilityModal::Tools));
     let a = app.clone();
     app.ui.on_slot_set_kind_empty(move || {
         a.ui.set_slot_editor_kind("empty".into());
@@ -504,7 +524,7 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_slot_browse_script(move || {
         if let Err(e) = a.browse_script_file() {
-            a.set_status(SharedString::from(format!("Script : {e:#}")));
+            a.show_error(format!("Script : {e:#}"));
         }
     });
     let a = app.clone();
@@ -531,7 +551,7 @@ fn wire_callbacks(app: Rc<Application>) {
     });
     let a = app.clone();
     app.ui.on_slot_test_alarm(move || {
-        let _ = a.test_alarm_from_editor();
+        a.report(a.test_alarm_from_editor());
     });
     let a = app.clone();
     app.ui.on_alarm_popup_dismiss(move || a.dismiss_alarm_popup());
@@ -561,7 +581,7 @@ fn wire_callbacks(app: Rc<Application>) {
     app.ui.on_slot_close_icon_picker(move || a.ui.set_show_slot_icon_picker(false));
     let a = app.clone();
     app.ui.on_slot_editor_sound_preview(move || {
-        let _ = a.preview_editor_sound();
+        a.report(a.preview_editor_sound());
     });
 
     let a = app.clone();
@@ -579,12 +599,12 @@ fn wire_callbacks(app: Rc<Application>) {
     });
     let a = app.clone();
     app.ui.on_slot_import_image_file(move || {
-        let _ = a.import_slot_image_from_dialog();
+        a.report(a.import_slot_image_from_dialog());
     });
     let a = app.clone();
     app.ui.on_slot_import_image_url(move |url| {
         if let Err(e) = a.import_slot_image_from_url_field(url.as_str()) {
-            a.set_status(SharedString::from(format!("Image : {e:#}")));
+            a.show_error(format!("Image : {e:#}"));
         }
     });
     let a = app.clone();
@@ -664,8 +684,6 @@ impl Application {
     fn utility_modal_size(modal: UtilityModal) -> (u32, u32) {
         match modal {
             UtilityModal::Settings => (SETTINGS_MODAL_W, SETTINGS_MODAL_H),
-            UtilityModal::AppSettings => (APP_SETTINGS_MODAL_W, APP_SETTINGS_MODAL_H),
-            UtilityModal::Tools => (TOOLS_MODAL_W, TOOLS_MODAL_H),
             UtilityModal::Library => (LIBRARY_MODAL_W, LIBRARY_MODAL_H),
             UtilityModal::ImageLibrary => (IMAGE_LIBRARY_MODAL_W, IMAGE_LIBRARY_MODAL_H),
             UtilityModal::Capture => (CAPTURE_MODAL_W, CAPTURE_MODAL_H),
@@ -677,8 +695,6 @@ impl Application {
     fn show_utility_modal(&self, modal: UtilityModal) {
         match modal {
             UtilityModal::Settings => self.ui.set_show_settings(true),
-            UtilityModal::AppSettings => self.ui.set_show_app_settings(true),
-            UtilityModal::Tools => self.ui.set_show_tools_menu(true),
             UtilityModal::Library => self.ui.set_show_library(true),
             UtilityModal::ImageLibrary => self.ui.set_show_image_library(true),
             UtilityModal::Capture => self.ui.set_show_capture(true),
@@ -690,8 +706,6 @@ impl Application {
     fn hide_utility_modal(&self, modal: UtilityModal) {
         match modal {
             UtilityModal::Settings => self.ui.set_show_settings(false),
-            UtilityModal::AppSettings => self.ui.set_show_app_settings(false),
-            UtilityModal::Tools => self.ui.set_show_tools_menu(false),
             UtilityModal::Library => self.ui.set_show_library(false),
             UtilityModal::ImageLibrary => self.ui.set_show_image_library(false),
             UtilityModal::Capture => self.ui.set_show_capture(false),
@@ -715,12 +729,6 @@ impl Application {
         }
         if self.ui.get_show_library() {
             return Some(UtilityModal::Library);
-        }
-        if self.ui.get_show_tools_menu() {
-            return Some(UtilityModal::Tools);
-        }
-        if self.ui.get_show_app_settings() {
-            return Some(UtilityModal::AppSettings);
         }
         if self.ui.get_show_settings() {
             return Some(UtilityModal::Settings);
@@ -769,7 +777,39 @@ impl Application {
         self.ui.set_grid_slots(ModelRc::new(VecModel::from(models)));
         self.ui
             .set_page_path(self.page_breadcrumb()?.into());
+        self.ui
+            .set_page_crumbs(ModelRc::new(VecModel::from(self.page_crumbs()?)));
+        self.ui.set_can_go_back(!at_root);
         Ok(())
+    }
+
+    /// Fil d'Ariane lisible : « Accueil › Musique › Intro ». Au-delà de 3 niveaux,
+    /// on garde l'accueil, « … » et les deux derniers.
+    fn page_crumbs(&self) -> Result<Vec<crate::Crumb>> {
+        let stack: Vec<i64> = self.nav.borrow().stack().to_vec();
+        let mut all = Vec::with_capacity(stack.len());
+        for (i, id) in stack.iter().enumerate() {
+            let label = if i == 0 {
+                crate::i18n::root_page_name().to_string()
+            } else {
+                self.repo.get_page(*id)?.name
+            };
+            all.push(crate::Crumb {
+                label: label.into(),
+                index: i as i32,
+            });
+        }
+        if all.len() > 3 {
+            let n = all.len();
+            let mut short = vec![all[0].clone()];
+            short.push(crate::Crumb {
+                label: "…".into(),
+                index: -1,
+            });
+            short.extend(all[n - 2..].iter().cloned());
+            return Ok(short);
+        }
+        Ok(all)
     }
 
     fn refresh_library(&self) -> Result<()> {
@@ -1005,12 +1045,12 @@ impl Application {
             SlotKind::Sound => {
                 if let Some(sid) = slot.sound_id {
                     let sound = self.repo.get_sound(sid)?;
-                    self.audio.lock().unwrap().play_file(
-                        &sound.file_path,
-                        sound.volume_linear,
-                        sound.loudness_gain_db,
-                        slot.slot_volume,
-                    )?;
+                    let title = slot
+                        .label
+                        .clone()
+                        .filter(|l| !l.trim().is_empty())
+                        .unwrap_or_else(|| sound.title.clone());
+                    self.play_sound(&sound, slot.slot_volume, &title)?;
                 }
             }
             SlotKind::Alarm => {
@@ -1029,7 +1069,7 @@ impl Application {
                             self.set_status(SharedString::from(format!("Lancé : {name}")));
                         }
                         Err(e) => {
-                            self.set_status(SharedString::from(format!("Script : {e:#}")));
+                            self.show_error(format!("Script : {e:#}"));
                         }
                     }
                 } else {
@@ -1050,26 +1090,99 @@ impl Application {
     }
 
     fn toggle_edit(&self) {
+        // Le bandeau de la barre du haut explique le mode : pas de message en plus.
         let mut m = self.edit_mode.borrow_mut();
         *m = !*m;
         self.ui.set_edit_mode(*m);
-        if *m {
-            self.set_status(SharedString::from(
-                "Mode édition — cliquez une touche (pas Accueil/Retour)",
-            ));
-        } else {
-            self.set_status(SharedString::from("Mode lecture"));
-        }
     }
 
-    fn save_settings(&self) -> Result<()> {
+    fn nav_back(&self) -> Result<()> {
+        self.nav.borrow_mut().pop();
+        self.refresh_grid()
+    }
+
+    /// Remonte jusqu'à l'élément `index` du fil d'Ariane (0 = accueil).
+    fn nav_to(&self, index: i32) -> Result<()> {
+        if index < 0 {
+            return Ok(());
+        }
+        self.nav.borrow_mut().truncate(index as usize + 1);
+        self.refresh_grid()
+    }
+
+    /// Joue un son et affiche son nom + progression dans la barre de lecture.
+    fn play_sound(&self, sound: &crate::db::Sound, slot_volume: f32, title: &str) -> Result<()> {
+        let total = self.audio.lock().unwrap().play_file(
+            &sound.file_path,
+            sound.volume_linear,
+            sound.loudness_gain_db,
+            slot_volume,
+        )?;
+        let total = total.or_else(|| {
+            sound
+                .duration_ms
+                .filter(|ms| *ms > 0)
+                .map(|ms| Duration::from_millis(ms as u64))
+        });
+        self.ui.set_now_playing(SharedString::from(title));
+        self.ui.set_playback_progress(0.0);
+
+        let weak_ui = self.ui.as_weak();
+        let audio = self.audio.clone();
+        let weak_timer = Rc::downgrade(&self.playback_timer);
+        self.playback_timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
+            let Some(ui) = weak_ui.upgrade() else { return };
+            let (playing, pos) = match audio.lock() {
+                Ok(e) => (e.is_playing(), e.last_position()),
+                Err(_) => (false, None),
+            };
+            if !playing {
+                ui.set_now_playing(SharedString::new());
+                ui.set_playback_progress(0.0);
+                if let Some(t) = weak_timer.upgrade() {
+                    t.stop();
+                }
+                return;
+            }
+            if let (Some(pos), Some(total)) = (pos, total) {
+                if total.as_secs_f32() > 0.0 {
+                    ui.set_playback_progress((pos.as_secs_f32() / total.as_secs_f32()).min(1.0));
+                }
+            }
+        });
+        Ok(())
+    }
+
+    fn stop_audio(&self) {
+        self.audio.lock().unwrap().stop_all();
+        self.playback_timer.stop();
+        self.ui.set_now_playing(SharedString::new());
+        self.ui.set_playback_progress(0.0);
+    }
+
+    /// Coupe le son (volume 0) ou rétablit le volume d'avant.
+    fn toggle_mute(&self) -> Result<()> {
+        let current = self.ui.get_global_volume();
+        let next = if current > 0.001 {
+            *self.volume_before_mute.borrow_mut() = current;
+            0.0
+        } else {
+            let prev = *self.volume_before_mute.borrow();
+            if prev > 0.001 { prev } else { 0.7 }
+        };
+        self.ui.set_global_volume(next);
+        self.handle_volume(next)
+    }
+
+    /// Enregistre et applique tous les réglages du panneau. Appelé à chaque modification
+    /// (enregistrement automatique, pas de bouton Sauver).
+    fn apply_settings(&self) -> Result<()> {
         let policy = self.ui.get_settings_policy().to_string();
         let max_ch: u32 = self
             .ui
             .get_settings_max_channels()
             .parse()
             .unwrap_or(3);
-        let lufs: f32 = self.ui.get_settings_lufs().parse().unwrap_or(-16.0);
         let cap_s: u64 = self
             .ui
             .get_settings_capture_max_s()
@@ -1078,8 +1191,13 @@ impl Application {
 
         self.repo.set_setting("audio_policy", &policy)?;
         self.repo.set_setting("max_channels", &max_ch.to_string())?;
-        self.repo.set_setting("normalize_target_lufs", &lufs.to_string())?;
-        self.pipeline.set_target_lufs(lufs);
+        // Valeur LUFS saisie à la main : on n'enregistre que si elle est valide (frappe en cours).
+        if let Ok(lufs) = self.ui.get_settings_lufs().trim().replace(',', ".").parse::<f32>() {
+            if (-40.0..=-5.0).contains(&lufs) {
+                self.repo.set_setting("normalize_target_lufs", &lufs.to_string())?;
+                self.pipeline.set_target_lufs(lufs);
+            }
+        }
         self.repo
             .set_setting("capture_max_duration_ms", &(cap_s * 1000).to_string())?;
         let always_on_top = self.ui.get_settings_always_on_top();
@@ -1091,15 +1209,26 @@ impl Application {
             if grid_shortcuts { "1" } else { "0" },
         )?;
         *self.grid_shortcuts_enabled.borrow_mut() = grid_shortcuts;
+        let show_letters = self.ui.get_settings_show_shortcut_labels();
+        self.repo
+            .set_setting("show_shortcut_labels", if show_letters { "1" } else { "0" })?;
+        self.ui.set_show_shortcut_labels(show_letters && grid_shortcuts);
         let lang = crate::i18n::Lang::from_setting(&self.ui.get_settings_language());
+        let lang_changed = lang != crate::i18n::current();
         self.repo.set_setting("ui_language", lang.as_setting())?;
-        crate::i18n::apply_slint(lang);
         self.apply_always_on_top(always_on_top);
         self.save_shell_path_settings()?;
 
         let pol = crate::db::AudioPolicy::from_setting(&policy);
         self.audio.lock().unwrap().set_policy(pol, max_ch);
-        self.close_utility_modal(UtilityModal::AppSettings);
+        self.save_output_device_setting()?;
+
+        if lang_changed {
+            // Langue appliquée tout de suite : textes de l'interface + libellés construits en Rust.
+            crate::i18n::apply_slint(lang);
+            self.populate_output_devices_ui();
+            self.refresh_grid()?;
+        }
         Ok(())
     }
 
@@ -1157,13 +1286,7 @@ impl Application {
         let Some(sound) = sounds.get(idx as usize) else {
             return Ok(());
         };
-        self.audio.lock().unwrap().play_file(
-            &sound.file_path,
-            sound.volume_linear,
-            sound.loudness_gain_db,
-            1.0,
-        )?;
-        Ok(())
+        self.play_sound(sound, 1.0, &sound.title)
     }
 
     fn slot_editor_save(&self) -> Result<()> {
@@ -1700,7 +1823,7 @@ impl Application {
                 crate::i18n::duration_label(&format_mm_ss(ms)),
             ));
             if ms >= max_ms {
-                let _ = app.stop_recording();
+                app.report(app.stop_recording());
             }
         });
         *self.capture_poll.borrow_mut() = Some(timer);
@@ -1713,57 +1836,114 @@ impl Application {
     }
 
     fn start_recording(self: &Rc<Self>) -> Result<()> {
+        if *self.capture_saving.borrow() {
+            return Ok(());
+        }
         self.discard_capture_file();
         let source = CaptureSource::from_setting(&self.ui.get_capture_source().to_string());
         if source == CaptureSource::SystemLoopback && !CaptureSource::loopback_available() {
-            self.set_status(SharedString::from(
-                "Capture PC indisponible — Windows ou Linux (monitor Pulse/PipeWire)",
+            self.show_error(crate::i18n::tr(
+                "PC output capture is not available on this system",
+                "Capture de la sortie PC indisponible sur ce système",
             ));
             return Ok(());
         }
         let device = self
             .repo
-            .get_setting("capture_input_device")?
+            .get_setting(source.device_setting_key())?
             .unwrap_or_default();
-        let session = RecordingSession::start(
-            source,
-            if source == CaptureSource::Microphone {
-                Some(device.as_str())
+        let session = RecordingSession::start(source, Some(device.as_str())).map_err(|e| {
+            let what = if source == CaptureSource::SystemLoopback {
+                crate::i18n::tr("PC output capture", "Capture sortie PC")
             } else {
-                None
-            },
-        )?;
+                crate::i18n::tr("Microphone", "Micro")
+            };
+            anyhow::anyhow!("{what} : {e:#}")
+        })?;
         *self.recording.borrow_mut() = Some(session);
         self.ui.set_capture_state("recording".into());
         self.ui.set_capture_can_save(false);
         self.ui.set_capture_timer("00:00".into());
         self.ui
             .set_capture_duration_label(SharedString::from(crate::i18n::duration_zero()));
-        let msg = if source == CaptureSource::SystemLoopback {
-            "Enregistrement sortie PC…"
-        } else {
-            "Enregistrement micro…"
-        };
-        self.set_status(SharedString::from(msg));
         self.start_capture_poll();
         Ok(())
+    }
+
+    /// Remplit la liste des périphériques de la source courante (index 0 = défaut système).
+    fn refresh_capture_devices(&self, source: CaptureSource) {
+        let saved = self
+            .repo
+            .get_setting(source.device_setting_key())
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let devices = crate::capture::list_devices(source);
+        let mut items: Vec<SharedString> = vec![SharedString::from(crate::i18n::tr(
+            "System default",
+            "Défaut du système",
+        ))];
+        items.extend(devices.iter().map(|d| SharedString::from(d.as_str())));
+        let mut index = 0;
+        let mut hint_device = None;
+        if !saved.trim().is_empty() {
+            match devices.iter().position(|d| d == &saved) {
+                Some(i) => {
+                    index = i as i32 + 1;
+                    hint_device = Some(saved.clone());
+                }
+                None => {
+                    // Périphérique mémorisé absent : on l'affiche quand même pour que l'erreur soit claire.
+                    items.push(SharedString::from(format!(
+                        "{saved} ({})",
+                        crate::i18n::tr("not connected", "non connecté")
+                    )));
+                    index = items.len() as i32 - 1;
+                    hint_device = Some(saved.clone());
+                }
+            }
+        }
+        self.ui
+            .set_capture_devices(ModelRc::new(VecModel::from(items)));
+        self.ui.set_capture_device_index(index);
+        self.ui.set_capture_device_hint(SharedString::from(capture_source_label(
+            source,
+            hint_device.as_deref(),
+        )));
+    }
+
+    fn set_capture_device(&self, index: i32) {
+        let source = CaptureSource::from_setting(&self.ui.get_capture_source());
+        let devices = crate::capture::list_devices(source);
+        let name = if index <= 0 {
+            String::new()
+        } else {
+            match devices.get(index as usize - 1) {
+                Some(n) => n.clone(),
+                // Entrée « non connecté » : on garde le réglage tel quel.
+                None => return,
+            }
+        };
+        self.report(self.repo.set_setting(source.device_setting_key(), &name));
+        self.refresh_capture_devices(source);
     }
 
     fn set_capture_source(&self, raw: &str) {
         let source = CaptureSource::from_setting(raw);
         if source == CaptureSource::SystemLoopback && !CaptureSource::loopback_available() {
-            self.set_status(SharedString::from(
-                "Capture PC indisponible sur cette machine",
+            self.show_error(crate::i18n::tr(
+                "PC output capture is not available on this system",
+                "Capture de la sortie PC indisponible sur ce système",
             ));
+            return;
+        }
+        if self.recording.borrow().is_some() {
             return;
         }
         self.ui
             .set_capture_source(SharedString::from(source.as_setting()));
-        let _ = self
-            .repo
-            .set_setting("capture_source", source.as_setting());
-        self.ui
-            .set_capture_device_hint(SharedString::from(capture_source_label(source)));
+        self.report(self.repo.set_setting("capture_source", source.as_setting()));
+        self.refresh_capture_devices(source);
     }
 
     fn sync_capture_source_ui(&self) -> Result<()> {
@@ -1776,8 +1956,7 @@ impl Application {
         let source = CaptureSource::from_setting(&stored);
         self.ui
             .set_capture_source(SharedString::from(source.as_setting()));
-        self.ui
-            .set_capture_device_hint(SharedString::from(capture_source_label(source)));
+        self.refresh_capture_devices(source);
         Ok(())
     }
 
@@ -1789,16 +1968,26 @@ impl Application {
         };
         let min_ms = self.repo.capture_min_duration_ms()?;
         let elapsed = session.elapsed_ms();
+        let source = CaptureSource::from_setting(&self.ui.get_capture_source());
+        let result = session.stop();
         if elapsed < min_ms {
             self.reset_capture_ui();
-            self.set_status(SharedString::from(format!(
-                "Trop court (min. {} s) — recommencez",
-                (min_ms + 999) / 1000
+            self.set_status(SharedString::from(crate::i18n::tr(
+                &format!("Too short (min. {} s) — try again", (min_ms + 999) / 1000),
+                &format!("Trop court (min. {} s) — recommencez", (min_ms + 999) / 1000),
             )));
             return Ok(());
         }
-        let captured = session.stop()?;
+        let mut captured = match result {
+            Ok(c) => c,
+            Err(e) => {
+                self.reset_capture_ui();
+                return Err(e);
+            }
+        };
+        captured.trim_silence(150);
         let dur = captured.duration_ms();
+        let silent = captured.is_silent();
         let wav = self.paths.temp.join(format!("cap_{}.wav", uuid::Uuid::new_v4()));
         captured.write_wav(&wav)?;
         *self.last_capture_wav.borrow_mut() = Some(wav);
@@ -1814,10 +2003,27 @@ impl Application {
         self.ui.set_capture_duration_label(SharedString::from(
             crate::i18n::duration_label(&format_mm_ss(dur)),
         ));
+        self.ui.set_capture_level(0.0);
         self.ui.set_capture_can_save(true);
-        self.set_status(SharedString::from(
-            "Enregistrement terminé — vérifiez le nom puis Sauver",
-        ));
+        if silent {
+            let msg = if source == CaptureSource::SystemLoopback {
+                crate::i18n::tr(
+                    "Nothing was heard on this output. Check that the browser / video plays on the selected output (Windows sound settings → App volume) and is not muted, then REC again.",
+                    "Aucun son reçu sur cette sortie. Vérifiez que le navigateur / la vidéo joue bien sur la sortie choisie (Paramètres son Windows → Volume des applications) et n'est pas en sourdine, puis refaites REC.",
+                )
+            } else {
+                crate::i18n::tr(
+                    "The recording is silent. Check the selected microphone, that it is not muted and that Windows allows apps to use it (Privacy → Microphone).",
+                    "L'enregistrement est silencieux. Vérifiez le micro choisi, qu'il n'est pas coupé et que Windows autorise les applis à l'utiliser (Confidentialité → Microphone).",
+                )
+            };
+            self.show_error(msg);
+        } else {
+            self.set_status(SharedString::from(crate::i18n::tr(
+                "Recording done — check the name, then Save",
+                "Enregistrement terminé — vérifiez le nom puis Sauver",
+            )));
+        }
         Ok(())
     }
 
@@ -1830,42 +2036,115 @@ impl Application {
     fn cancel_capture(&self) {
         self.stop_capture_poll();
         *self.recording.borrow_mut() = None;
+        if *self.capture_saving.borrow() {
+            // La normalisation en cours se termine en arrière-plan.
+            return;
+        }
         self.discard_capture_file();
         self.reset_capture_ui();
         self.ui.set_capture_title("".into());
-        self.set_status(SharedString::from("Enregistrement annulé"));
     }
 
-    fn capture_save(&self) -> Result<()> {
+    fn capture_save(self: &Rc<Self>) -> Result<()> {
+        if *self.capture_saving.borrow() {
+            return Ok(());
+        }
         if self.ui.get_capture_state().as_str() != "ready" {
-            self.set_status(SharedString::from(
+            self.set_status(SharedString::from(crate::i18n::tr(
+                "Press REC then Stop before saving",
                 "REC puis Stop avant de sauver",
+            )));
+            return Ok(());
+        }
+        let title = self.ui.get_capture_title().trim().to_string();
+        if title.is_empty() {
+            self.show_error(crate::i18n::tr(
+                "Give the recording a name",
+                "Donnez un nom à l'enregistrement",
             ));
             return Ok(());
         }
-        let wav = self.last_capture_wav.borrow().clone();
-        let Some(wav) = wav else {
-            self.set_status(SharedString::from("Aucun enregistrement — REC puis Stop"));
+        // On retire le fichier de l'état pour qu'une annulation ne le supprime pas pendant ffmpeg.
+        let Some(wav) = self.last_capture_wav.borrow_mut().take() else {
+            self.set_status(SharedString::from(crate::i18n::tr(
+                "No recording — REC then Stop",
+                "Aucun enregistrement — REC puis Stop",
+            )));
             return Ok(());
         };
-        let mut title = self.ui.get_capture_title().to_string();
-        if title.trim().is_empty() {
-            self.set_status(SharedString::from("Donnez un nom à l'enregistrement"));
-            return Ok(());
-        }
-        title = title.trim().to_string();
-        self.set_status(SharedString::from("Normalisation en cours…"));
-        let (mut sound, _) = self
-            .pipeline
-            .import_file(&wav, &title, None, None, "capture")?;
-        sound.id = self.repo.insert_sound(&sound)?;
-        let _ = std::fs::remove_file(&wav);
-        *self.last_capture_wav.borrow_mut() = None;
-        self.refresh_library()?;
-        self.close_utility_modal(UtilityModal::Capture);
-        self.reset_capture_ui();
-        self.set_status(SharedString::from(format!("Ajouté à la bibliothèque : {title}")));
+
+        *self.capture_saving.borrow_mut() = true;
+        self.ui.set_capture_state("saving".into());
+        self.ui.set_capture_can_save(false);
+
+        let pipeline = SoundPipeline::new(self.paths.clone(), self.pipeline.target_lufs());
+        let wav_bg = wav.clone();
+        let title_bg = title.clone();
+        self.run_in_background(
+            move || pipeline.import_file(&wav_bg, &title_bg, None, None, "capture"),
+            move |app, result| {
+                *app.capture_saving.borrow_mut() = false;
+                let saved = result.and_then(|(mut sound, _)| {
+                    sound.id = app.repo.insert_sound(&sound)?;
+                    Ok(())
+                });
+                match saved {
+                    Ok(()) => {
+                        let _ = std::fs::remove_file(&wav);
+                        app.report(app.refresh_library());
+                        if app.ui.get_show_capture() {
+                            app.close_utility_modal(UtilityModal::Capture);
+                        }
+                        app.reset_capture_ui();
+                        app.ui.set_capture_title("".into());
+                        app.set_status(SharedString::from(crate::i18n::tr(
+                            &format!("Added to the library: {title}"),
+                            &format!("Ajouté à la bibliothèque : {title}"),
+                        )));
+                    }
+                    Err(e) => {
+                        // On garde l'enregistrement pour pouvoir réessayer.
+                        *app.last_capture_wav.borrow_mut() = Some(wav);
+                        app.ui.set_capture_state("ready".into());
+                        app.ui.set_capture_can_save(true);
+                        app.show_error(crate::i18n::tr(
+                            &format!("Save failed: {e:#}"),
+                            &format!("Sauvegarde impossible : {e:#}"),
+                        ));
+                    }
+                }
+            },
+        );
         Ok(())
+    }
+
+    /// Exécute `work` dans un thread, puis `done` sur le thread UI (sans figer la fenêtre).
+    fn run_in_background<T: Send + 'static>(
+        self: &Rc<Self>,
+        work: impl FnOnce() -> Result<T> + Send + 'static,
+        done: impl FnOnce(&Rc<Self>, Result<T>) + 'static,
+    ) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(work());
+        });
+        fn poll<T: 'static>(
+            rx: std::sync::mpsc::Receiver<Result<T>>,
+            weak: std::rc::Weak<Application>,
+            done: Box<dyn FnOnce(&Rc<Application>, Result<T>)>,
+        ) {
+            match rx.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    Timer::single_shot(Duration::from_millis(100), move || poll(rx, weak, done));
+                }
+                other => {
+                    let Some(app) = weak.upgrade() else { return };
+                    let result = other.unwrap_or_else(|_| Err(anyhow::anyhow!("tâche interrompue")));
+                    done(&app, result);
+                }
+            }
+        }
+        poll(rx, Rc::downgrade(self), Box::new(done));
     }
 
     fn capture_refine(&self) -> Result<()> {
@@ -1875,13 +2154,53 @@ impl Application {
         };
         self.ui
             .set_clip_source_path(wav.display().to_string().into());
-        let _ = self.load_clip_source(wav.as_path());
+        self.report(self.load_clip_source(wav.as_path()));
         self.open_utility_modal(UtilityModal::ClipEditor);
         Ok(())
     }
 
-    fn set_status(&self, _msg: SharedString) {
-        // Messages volontairement non affichés (évite de décaler la barre de volume).
+    /// Message d'information : bandeau superposé (ne décale pas la mise en page), masqué après 3 s.
+    fn set_status(&self, msg: SharedString) {
+        tracing::info!("{msg}");
+        self.show_toast(msg, false, Duration::from_secs(3));
+    }
+
+    /// Message d'erreur : bandeau rouge + log, masqué après 8 s (ou au clic).
+    fn show_error(&self, msg: String) {
+        tracing::error!("{msg}");
+        self.show_toast(SharedString::from(msg), true, Duration::from_secs(8));
+    }
+
+    /// Affiche l'erreur d'une action utilisateur au lieu de l'ignorer.
+    fn report<T>(&self, result: Result<T>) {
+        if let Err(e) = result {
+            self.show_error(format!("{e:#}"));
+        }
+    }
+
+    fn show_toast(&self, msg: SharedString, error: bool, ttl: Duration) {
+        if msg.is_empty() {
+            return;
+        }
+        // Une info ne remplace pas une erreur encore affichée.
+        if !error && self.ui.get_toast_error() && !self.ui.get_toast_text().is_empty() {
+            return;
+        }
+        self.ui.set_toast_error(error);
+        self.ui.set_toast_text(msg);
+        let weak = self.ui.as_weak();
+        self.toast_timer.start(TimerMode::SingleShot, ttl, move || {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_toast_text(SharedString::new());
+                ui.set_toast_error(false);
+            }
+        });
+    }
+
+    fn hide_toast(&self) {
+        self.toast_timer.stop();
+        self.ui.set_toast_text(SharedString::new());
+        self.ui.set_toast_error(false);
     }
 
     fn current_window_logical_size(&self) -> (u32, u32) {
@@ -2225,13 +2544,7 @@ impl Application {
             return Ok(());
         };
         let sound = self.repo.get_sound(sid)?;
-        self.audio.lock().unwrap().play_file(
-            &sound.file_path,
-            sound.volume_linear,
-            sound.loudness_gain_db,
-            1.0,
-        )?;
-        Ok(())
+        self.play_sound(&sound, 1.0, &sound.title)
     }
 
     fn parse_editor_alarm_minutes(&self) -> Option<i32> {
@@ -2366,6 +2679,7 @@ impl Application {
             .set_settings_capture_max_s(SharedString::from(cap_max.to_string()));
         self.ui
             .set_settings_always_on_top(self.always_on_top_enabled());
+        self.populate_output_devices_ui();
         self.load_grid_shortcuts_setting();
         self.load_shell_path_settings_ui();
         let lang = self
@@ -2380,12 +2694,72 @@ impl Application {
 
     fn load_settings_ui(&self) {
         self.populate_settings_ui();
+        self.ui.set_settings_section("audio".into());
         self.open_utility_modal(UtilityModal::Settings);
     }
 
-    fn open_app_settings_ui(&self) {
-        self.populate_settings_ui();
-        self.open_utility_modal(UtilityModal::AppSettings);
+    /// Liste des sorties de diffusion (index 0 = défaut système) + sélection mémorisée.
+    fn populate_output_devices_ui(&self) {
+        let saved = self
+            .repo
+            .get_setting("output_device")
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+        let devices = crate::audio::engine::list_output_devices();
+        let mut items: Vec<SharedString> = vec![SharedString::from(crate::i18n::tr(
+            "System default",
+            "Défaut du système",
+        ))];
+        items.extend(devices.iter().map(|d| SharedString::from(d.as_str())));
+        let mut index = 0;
+        if !saved.trim().is_empty() {
+            index = match devices.iter().position(|d| d == &saved) {
+                Some(i) => i as i32 + 1,
+                None => {
+                    items.push(SharedString::from(format!(
+                        "{saved} ({})",
+                        crate::i18n::tr("not connected", "non connecté")
+                    )));
+                    items.len() as i32 - 1
+                }
+            };
+        }
+        *self.output_device_choices.borrow_mut() = devices;
+        self.ui
+            .set_settings_output_devices(ModelRc::new(VecModel::from(items)));
+        self.ui.set_settings_output_device_index(index);
+    }
+
+    /// Applique la sortie choisie dans les réglages si elle a changé.
+    fn save_output_device_setting(&self) -> Result<()> {
+        let index = self.ui.get_settings_output_device_index();
+        let choices = self.output_device_choices.borrow().clone();
+        let name = if index <= 0 {
+            String::new()
+        } else {
+            match choices.get(index as usize - 1) {
+                Some(n) => n.clone(),
+                None => return Ok(()), // entrée « non connecté » : inchangé
+            }
+        };
+        let current = self.repo.get_setting("output_device")?.unwrap_or_default();
+        if current == name {
+            return Ok(());
+        }
+        self.repo.set_setting("output_device", &name)?;
+        let warning = self
+            .audio
+            .lock()
+            .map_err(|_| anyhow::anyhow!("moteur audio verrouillé"))?
+            .set_output_device(&name)?;
+        if let Some(w) = warning {
+            self.show_error(crate::i18n::tr(
+                &format!("Audio output: {w}"),
+                &format!("Sortie audio : {w}"),
+            ));
+        }
+        Ok(())
     }
 
     fn shell_paths_from_settings(&self) -> crate::script::ShellPaths {
@@ -2546,12 +2920,8 @@ impl Application {
 
         if let Some(sid) = slot.sound_id {
             if let Ok(sound) = self.repo.get_sound(sid) {
-                let _ = self.audio.lock().unwrap().play_file(
-                    &sound.file_path,
-                    sound.volume_linear,
-                    sound.loudness_gain_db,
-                    slot.slot_volume,
-                );
+                let title = slot.label.clone().unwrap_or_else(|| sound.title.clone());
+                let _ = self.play_sound(&sound, slot.slot_volume, &title);
             }
         }
         self.set_status(SharedString::from(format!("Alarme {time}")));

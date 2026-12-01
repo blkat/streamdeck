@@ -1,0 +1,387 @@
+import { Theme } from "theme.slint";
+import { IconButton, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard } from "controls.slint";
+import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+
+// Panneau de réglages unique, taille fixe : menu à gauche, section à droite.
+// Chaque modification est enregistrée aussitôt (callback `changed`), pas de bouton Sauver.
+export component SettingsPanel inherits Rectangle {
+    in-out property <string> section: "audio";
+
+    // Audio
+    in property <[string]> output-devices;
+    in-out property <int> output-device-index: 0;
+    in-out property <string> policy: "stop_previous";
+    in-out property <string> max-channels: "3";
+    in-out property <string> lufs: "-16";
+    in-out property <string> capture-max-s: "60";
+    // Raccourcis / fenêtre
+    in-out property <bool> grid-shortcuts: true;
+    in-out property <bool> show-letters: true;
+    in-out property <bool> always-on-top: false;
+    in-out property <string> language: "en";
+    // Avancé
+    in-out property <string> shell-powershell;
+    in-out property <string> shell-cmd;
+    in-out property <string> shell-bash;
+    in-out property <string> shell-python;
+
+    callback changed();
+    callback close();
+    callback drag();
+    callback open-library();
+    callback open-image-library();
+    callback open-capture();
+    callback open-clip();
+    callback open-url();
+
+    private property <int> policy-index: root.policy == "overlap" ? 1 : root.policy == "limited" ? 2 : 0;
+    private property <float> lufs-value: root.lufs.to-float();
+    private property <int> lufs-index: root.lufs-value == -23 ? 0 : root.lufs-value == -16 ? 1 : root.lufs-value == -14 ? 2 : -1;
+
+    background: Theme.bg;
+
+    HorizontalLayout {
+        // --- Menu latéral ---
+        Rectangle {
+            width: 168px;
+            background: Theme.surface-1;
+            VerticalLayout {
+                padding: Theme.sp-2;
+                padding-top: Theme.sp-3;
+                spacing: 2px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    height: 34px;
+                    Text {
+                        text: @tr("Settings");
+                        color: Theme.text;
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        vertical-alignment: top;
+                    }
+                }
+                NavItem {
+                    text: @tr("Audio");
+                    icon: @image-url("icons/ui/volume.svg");
+                    selected: root.section == "audio";
+                    clicked => { root.section = "audio"; }
+                }
+                NavItem {
+                    text: @tr("Sounds");
+                    icon: @image-url("icons/ui/music.svg");
+                    selected: root.section == "sounds";
+                    clicked => { root.section = "sounds"; }
+                }
+                NavItem {
+                    text: @tr("Images");
+                    icon: @image-url("icons/ui/photo.svg");
+                    selected: root.section == "images";
+                    clicked => { root.section = "images"; }
+                }
+                NavItem {
+                    text: @tr("Shortcuts");
+                    icon: @image-url("icons/ui/keyboard.svg");
+                    selected: root.section == "shortcuts";
+                    clicked => { root.section = "shortcuts"; }
+                }
+                NavItem {
+                    text: @tr("Window");
+                    icon: @image-url("icons/ui/app-window.svg");
+                    selected: root.section == "window";
+                    clicked => { root.section = "window"; }
+                }
+                NavItem {
+                    text: @tr("Advanced");
+                    icon: @image-url("icons/ui/adjustments.svg");
+                    selected: root.section == "advanced";
+                    clicked => { root.section = "advanced"; }
+                }
+                Rectangle { vertical-stretch: 1; }
+                NavItem {
+                    text: @tr("Back to deck");
+                    icon: @image-url("icons/ui/arrow-left.svg");
+                    clicked => { root.close(); }
+                }
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // --- Contenu ---
+        VerticalLayout {
+            horizontal-stretch: 1;
+
+            // En-tête : titre de section, mention d'enregistrement auto, fermer. Sert aussi à déplacer la fenêtre.
+            Rectangle {
+                height: 48px;
+                TouchArea {
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            root.drag();
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    padding-left: Theme.sp-4;
+                    padding-right: Theme.sp-2;
+                    spacing: Theme.sp-2;
+                    Text {
+                        text: root.section == "audio" ? @tr("Audio")
+                            : root.section == "sounds" ? @tr("Sounds")
+                            : root.section == "images" ? @tr("Images")
+                            : root.section == "shortcuts" ? @tr("Shortcuts")
+                            : root.section == "window" ? @tr("Window")
+                            : @tr("Advanced");
+                        color: Theme.text;
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Image {
+                            source: @image-url("icons/ui/check.svg");
+                            width: 14px;
+                            height: 14px;
+                            colorize: Theme.success;
+                        }
+                    }
+                    Text {
+                        text: @tr("Saved automatically");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: @image-url("icons/ui/x.svg");
+                            clicked => { root.close(); }
+                        }
+                    }
+                }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding-left: Theme.sp-4;
+                    padding-right: Theme.sp-4;
+                    padding-bottom: Theme.sp-4;
+                    alignment: start;
+
+                    // ===== Audio =====
+                    if root.section == "audio": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Output");
+                            hint: @tr("Where the deck plays its sounds. A virtual cable (e.g. VB-CABLE) sends them into Discord, OBS or a call.");
+                            ComboBox {
+                                width: 190px;
+                                model: root.output-devices;
+                                current-index <=> root.output-device-index;
+                                selected(_) => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("If a sound is already playing");
+                            hint: root.policy-index == 0 ? @tr("The new sound replaces it.")
+                                : root.policy-index == 1 ? @tr("Both sounds play together.")
+                                : @tr("Sounds play together, up to a limit.");
+                            Segmented {
+                                options: [@tr("Replace"), @tr("Layer"), @tr("Limit")];
+                                index: root.policy-index;
+                                selected(i) => {
+                                    root.policy = i == 1 ? "overlap" : i == 2 ? "limited" : "stop_previous";
+                                    root.changed();
+                                }
+                            }
+                        }
+                        if root.policy-index == 2: SettingRow {
+                            label: @tr("Sounds at once");
+                            Stepper {
+                                value: root.max-channels.to-float();
+                                minimum: 1;
+                                maximum: 8;
+                                changed(v) => {
+                                    root.max-channels = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Volume of added sounds");
+                            hint: root.lufs-index == -1
+                                ? @tr("Custom value: {} LUFS (see Advanced).", root.lufs)
+                                : @tr("Evens out the volume of imported and recorded sounds (needs ffmpeg).");
+                            Segmented {
+                                options: [@tr("Soft"), @tr("Normal"), @tr("Loud")];
+                                index: root.lufs-index;
+                                selected(i) => {
+                                    root.lufs = i == 0 ? "-23" : i == 2 ? "-14" : "-16";
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Max recording length");
+                            hint: @tr("Recording stops by itself after this time.");
+                            last: true;
+                            Stepper {
+                                value: root.capture-max-s.to-float();
+                                minimum: 10;
+                                maximum: 600;
+                                step: 10;
+                                suffix: " s";
+                                changed(v) => {
+                                    root.capture-max-s = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== Sons =====
+                    if root.section == "sounds": VerticalLayout {
+                        padding-top: Theme.sp-1;
+                        spacing: Theme.sp-2;
+                        ActionCard {
+                            title: @tr("Sound library");
+                            description: @tr("Import, listen to and delete your sounds.");
+                            icon: @image-url("icons/ui/music.svg");
+                            clicked => { root.open-library(); }
+                        }
+                        ActionCard {
+                            title: @tr("Record");
+                            description: @tr("From your microphone or from what your PC plays (browser, YouTube…).");
+                            icon: @image-url("icons/ui/microphone.svg");
+                            clicked => { root.open-capture(); }
+                        }
+                        ActionCard {
+                            title: @tr("Trim a file");
+                            description: @tr("Keep only part of an audio file.");
+                            icon: @image-url("icons/ui/scissors.svg");
+                            clicked => { root.open-clip(); }
+                        }
+                        ActionCard {
+                            title: @tr("From a URL");
+                            description: @tr("Get the audio of a video (YouTube…) and keep an extract.");
+                            icon: @image-url("icons/ui/link.svg");
+                            clicked => { root.open-url(); }
+                        }
+                    }
+
+                    // ===== Images =====
+                    if root.section == "images": VerticalLayout {
+                        padding-top: Theme.sp-1;
+                        spacing: Theme.sp-2;
+                        ActionCard {
+                            title: @tr("Image library");
+                            description: @tr("Pictures you can put on your keys: import a file or download from a link.");
+                            icon: @image-url("icons/ui/photo.svg");
+                            clicked => { root.open-image-library(); }
+                        }
+                    }
+
+                    // ===== Raccourcis =====
+                    if root.section == "shortcuts": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Keyboard shortcuts");
+                            hint: @tr("Press a letter to trigger the matching key. Default layout: A Z E R T / Q S D F G / W X C V B.");
+                            Switch {
+                                checked <=> root.grid-shortcuts;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Show letters on keys");
+                            hint: @tr("Small letter in the corner of each key.");
+                            last: true;
+                            Switch {
+                                checked <=> root.show-letters;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                    }
+
+                    // ===== Fenêtre =====
+                    if root.section == "window": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Keep on top");
+                            hint: @tr("The deck stays above other windows.");
+                            Switch {
+                                checked <=> root.always-on-top;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Language");
+                            last: true;
+                            Segmented {
+                                options: ["English", "Français"];
+                                index: root.language == "fr" ? 1 : 0;
+                                selected(i) => {
+                                    root.language = i == 1 ? "fr" : "en";
+                                    root.changed();
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== Avancé =====
+                    if root.section == "advanced": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Exact target loudness (LUFS)");
+                            hint: @tr("-23 = soft, -16 = normal, -14 = loud.");
+                            LineEdit {
+                                width: 80px;
+                                text <=> root.lufs;
+                                edited => { root.changed(); }
+                            }
+                        }
+                        Text {
+                            text: @tr("Script interpreters");
+                            color: Theme.text;
+                            font-size: Theme.font-md;
+                            height: 36px;
+                            vertical-alignment: bottom;
+                        }
+                        Text {
+                            text: @tr("Leave empty to detect them automatically.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        VerticalLayout {
+                            padding-top: Theme.sp-2;
+                            spacing: Theme.sp-2;
+                            LineEdit {
+                                text <=> root.shell-powershell;
+                                placeholder-text: "PowerShell — C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-cmd;
+                                placeholder-text: "CMD — C:\\Windows\\System32\\cmd.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-bash;
+                                placeholder-text: "Bash — C:\\Program Files\\Git\\bin\\bash.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-python;
+                                placeholder-text: "Python — python";
+                                edited => { root.changed(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -33,6 +33,16 @@ impl Application {
             .unwrap_or(true);
         *self.grid_shortcuts_enabled.borrow_mut() = enabled;
         self.ui.set_settings_grid_shortcuts_enabled(enabled);
+        let show_letters = self
+            .repo
+            .get_setting("show_shortcut_labels")
+            .ok()
+            .flatten()
+            .map(|v| parse_bool_setting(&v))
+            .unwrap_or(true);
+        self.ui.set_settings_show_shortcut_labels(show_letters);
+        // Pas de lettres affichées si les raccourcis sont désactivés.
+        self.ui.set_show_shortcut_labels(show_letters && enabled);
     }
 
     pub fn sync_slot_editor_shortcut_ui(

@@ -4,7 +4,7 @@ use crate::paths::AppPaths;
 use rodio::{Decoder, Source};
 use std::fs::File;
 use std::io::BufReader;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use uuid::Uuid;
 

@@ -8,6 +8,8 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app-window.slint", config)
         .expect("Slint UI compilation failed");
+    // Recompiler aussi quand seules les traductions changent.
+    println!("cargo:rerun-if-changed=lang/fr/LC_MESSAGES/streamdeck.po");
 
     // Icône du .exe (vue dans l'Explorateur, les raccourcis et l'installeur).
     // L'icône de la fenêtre / barre des tâches est définie dans app-window.slint.

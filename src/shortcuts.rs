@@ -1,48 +1,51 @@
 use crate::db::Slot;
 use winit::keyboard::{KeyCode, NamedKey, PhysicalKey};
 
-pub const GRID_ROWS: i32 = 3;
-pub const GRID_COLS: i32 = 5;
+/// Taille de la table de raccourcis par défaut : 3 rangées de lettres + la rangée des chiffres.
+/// Les cases au-delà n'ont pas de lettre par défaut (on peut leur en donner une à la main).
+pub const KEYMAP_ROWS: i32 = 4;
+pub const KEYMAP_COLS: i32 = 10;
 
-const DEFAULT_KEYS: [[KeyCode; 5]; 3] = [
+/// Touches physiques (positions), indépendantes de la disposition du clavier.
+const DEFAULT_KEYS: [[KeyCode; 10]; 4] = {
+    use KeyCode::*;
     [
-        KeyCode::KeyQ,
-        KeyCode::KeyW,
-        KeyCode::KeyE,
-        KeyCode::KeyR,
-        KeyCode::KeyT,
-    ],
-    [
-        KeyCode::KeyA,
-        KeyCode::KeyS,
-        KeyCode::KeyD,
-        KeyCode::KeyF,
-        KeyCode::KeyG,
-    ],
-    [
-        KeyCode::KeyZ,
-        KeyCode::KeyX,
-        KeyCode::KeyC,
-        KeyCode::KeyV,
-        KeyCode::KeyB,
-    ],
+        [KeyQ, KeyW, KeyE, KeyR, KeyT, KeyY, KeyU, KeyI, KeyO, KeyP],
+        [KeyA, KeyS, KeyD, KeyF, KeyG, KeyH, KeyJ, KeyK, KeyL, Semicolon],
+        [KeyZ, KeyX, KeyC, KeyV, KeyB, KeyN, KeyM, Comma, Period, Slash],
+        [Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9, Digit0],
+    ]
+};
+
+/// Ce qui est imprimé sur ces touches en AZERTY.
+const DEFAULT_LABELS: [[&str; 10]; 4] = [
+    ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"],
+    ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"],
+    ["W", "X", "C", "V", "B", "N", ",", ";", ":", "!"],
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"],
 ];
 
-const DEFAULT_LABELS: [[&str; 5]; 3] = [
-    ["A", "Z", "E", "R", "T"],
-    ["Q", "S", "D", "F", "G"],
-    ["W", "X", "C", "V", "B"],
-];
+/// Vrai si la case existe dans la grille actuelle et dans la table des raccourcis.
+fn has_default_key(row: i32, col: i32) -> bool {
+    let g = crate::navigation::grid();
+    (0..g.rows.min(KEYMAP_ROWS)).contains(&row) && (0..g.cols.min(KEYMAP_COLS)).contains(&col)
+}
+
+/// Vrai si la case est visible dans la grille actuelle.
+fn in_grid(row: i32, col: i32) -> bool {
+    let g = crate::navigation::grid();
+    (0..g.rows).contains(&row) && (0..g.cols).contains(&col)
+}
 
 pub fn default_key_for_cell(row: i32, col: i32) -> Option<KeyCode> {
-    if !(0..GRID_ROWS).contains(&row) || !(0..GRID_COLS).contains(&col) {
+    if !has_default_key(row, col) {
         return None;
     }
     Some(DEFAULT_KEYS[row as usize][col as usize])
 }
 
 pub fn default_label_for_cell(row: i32, col: i32) -> &'static str {
-    if !(0..GRID_ROWS).contains(&row) || !(0..GRID_COLS).contains(&col) {
+    if !has_default_key(row, col) {
         return "";
     }
     DEFAULT_LABELS[row as usize][col as usize]
@@ -106,14 +109,18 @@ pub fn parse_key_code(s: &str) -> Option<KeyCode> {
         "F10" => Some(KeyCode::F10),
         "F11" => Some(KeyCode::F11),
         "F12" => Some(KeyCode::F12),
+        "Semicolon" => Some(KeyCode::Semicolon),
+        "Comma" => Some(KeyCode::Comma),
+        "Period" => Some(KeyCode::Period),
+        "Slash" => Some(KeyCode::Slash),
         "Space" => Some(KeyCode::Space),
         _ => None,
     }
 }
 
 pub fn label_for_key_code(code: KeyCode) -> String {
-    for row in 0..GRID_ROWS {
-        for col in 0..GRID_COLS {
+    for row in 0..KEYMAP_ROWS {
+        for col in 0..KEYMAP_COLS {
             if DEFAULT_KEYS[row as usize][col as usize] == code {
                 return DEFAULT_LABELS[row as usize][col as usize].to_string();
             }
@@ -163,13 +170,15 @@ pub fn shortcut_label_for_cell(row: i32, col: i32) -> String {
 
 pub fn resolve_cell(slots: &[Slot], code: KeyCode) -> Option<(i32, i32)> {
     let key_str = format_key_code(code);
-    for slot in slots {
+    // Les touches masquées (hors de la grille actuelle) ne réagissent pas.
+    for slot in slots.iter().filter(|s| in_grid(s.row, s.col)) {
         if effective_key_code(Some(slot), slot.row, slot.col) == key_str {
             return Some((slot.row, slot.col));
         }
     }
-    for row in 0..GRID_ROWS {
-        for col in 0..GRID_COLS {
+    let g = crate::navigation::grid();
+    for row in 0..g.rows {
+        for col in 0..g.cols {
             if slots.iter().any(|s| s.row == row && s.col == col) {
                 continue;
             }
@@ -238,7 +247,7 @@ pub fn find_conflict_on_page(
     exclude_col: i32,
     key_code: &str,
 ) -> Option<ShortcutConflict> {
-    for slot in slots {
+    for slot in slots.iter().filter(|s| in_grid(s.row, s.col)) {
         if slot.row == exclude_row && slot.col == exclude_col {
             continue;
         }

@@ -675,3 +675,33 @@ msgstr "Vidéos jusqu'à 5 min (activez pour autoriser plus long)."
 
 msgid "YouTube downloads (yt-dlp)"
 msgstr "Téléchargements YouTube (yt-dlp)"
+
+msgid "Back key in folders"
+msgstr "Touche Retour dans les dossiers"
+
+msgid "Bottom-right key inside folders. The arrow in the top bar always works too."
+msgstr "Touche en bas à droite dans les dossiers. La flèche de la barre du haut fonctionne toujours aussi."
+
+msgid "Centre key that brings you back to the home page. Off: the centre becomes a normal key."
+msgstr "Touche centrale qui ramène à l'accueil. Désactivée : le centre devient une touche normale."
+
+msgid "Columns"
+msgstr "Colonnes"
+
+msgid "From 1 to 10."
+msgstr "De 1 à 10."
+
+msgid "From 1 to 8."
+msgstr "De 1 à 8."
+
+msgid "Grid"
+msgstr "Grille"
+
+msgid "Home key"
+msgstr "Touche Accueil"
+
+msgid "Rows"
+msgstr "Lignes"
+
+msgid "{} keys. If you shrink the grid, keys outside it are hidden, not deleted: they come back when you enlarge it. Keyboard letters cover the first 4 rows × 10 columns."
+msgstr "{} touches. Si vous réduisez la grille, les touches hors cadre sont masquées, pas supprimées : elles reviennent si vous l'agrandissez. Les lettres du clavier couvrent les 4 premières lignes × 10 colonnes."

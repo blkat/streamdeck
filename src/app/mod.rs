@@ -177,6 +177,7 @@ pub fn run() -> Result<()> {
         modifiers_down: RefCell::new(winit::keyboard::ModifiersState::empty()),
     });
 
+    app.load_grid_layout();
     app.load_grid_shortcuts_setting();
     wire_callbacks(app.clone());
     wire_window_chrome(app.clone());
@@ -585,6 +586,16 @@ fn folder_page_name(label: &str) -> String {
     } else {
         t.to_string()
     }
+}
+
+/// Taille idéale de la fenêtre pour une grille donnée : touches de 72 px, barre du haut (44)
+/// et barre de lecture (48). Bornée à 1280×900 ; au-delà, les touches rétrécissent.
+fn compact_window_size(g: crate::navigation::GridLayout) -> (u32, u32) {
+    let gap = if g.cols > 6 || g.rows > 4 { 6 } else { 8 };
+    let key = 72;
+    let w = g.cols * key + (g.cols - 1) * gap + 24;
+    let h = 44 + 16 + g.rows * key + (g.rows - 1) * gap + 48;
+    ((w.clamp(440, 1280)) as u32, (h.clamp(260, 900)) as u32)
 }
 
 fn slugify_page_name(name: &str) -> String {
@@ -1212,6 +1223,7 @@ impl Application {
         let pol = crate::db::AudioPolicy::from_setting(&policy);
         self.audio.lock().unwrap().set_policy(pol, max_ch);
         self.save_output_device_setting()?;
+        self.apply_grid_settings()?;
 
         if lang_changed {
             // Langue appliquée tout de suite : textes de l'interface + libellés construits en Rust.
@@ -2564,16 +2576,53 @@ impl Application {
         self.apply_compact_window_size();
     }
 
+    /// Taille de la fenêtre principale calculée pour la grille choisie (touches de 72 px),
+    /// bornée pour rester à l'écran : au-delà, les touches rétrécissent.
     fn apply_compact_window_size(&self) {
-        let w = self
-            .repo
-            .get_setting("window_width")
-            .ok()
-            .flatten()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(COMPACT_WINDOW_W)
-            .max(480);
-        self.apply_window_logical_size(w, COMPACT_WINDOW_H);
+        let (w, h) = compact_window_size(crate::navigation::grid());
+        self.apply_window_logical_size(w, h);
+    }
+
+    /// Lit la disposition de la grille dans les réglages et l'applique.
+    fn load_grid_layout(&self) {
+        let get = |k: &str| self.repo.get_setting(k).ok().flatten();
+        let num = |k: &str, d: i32| get(k).and_then(|v| v.trim().parse().ok()).unwrap_or(d);
+        let flag = |k: &str| get(k).map(|v| matches!(v.trim(), "1" | "true")).unwrap_or(true);
+        let layout = crate::navigation::GridLayout::new(
+            num("grid_rows", 3),
+            num("grid_cols", 5),
+            flag("show_home_key"),
+            flag("show_back_key"),
+        );
+        crate::navigation::set_grid(layout);
+        self.ui.set_grid_rows(layout.rows);
+        self.ui.set_grid_cols(layout.cols);
+        self.ui.set_settings_grid_rows(layout.rows);
+        self.ui.set_settings_grid_cols(layout.cols);
+        self.ui.set_settings_show_home(layout.show_home);
+        self.ui.set_settings_show_back(layout.show_back);
+    }
+
+    /// Enregistre et applique la disposition choisie dans le panneau (si elle a changé).
+    fn apply_grid_settings(&self) -> Result<()> {
+        let layout = crate::navigation::GridLayout::new(
+            self.ui.get_settings_grid_rows(),
+            self.ui.get_settings_grid_cols(),
+            self.ui.get_settings_show_home(),
+            self.ui.get_settings_show_back(),
+        );
+        if layout == crate::navigation::grid() {
+            return Ok(());
+        }
+        let b = |v: bool| if v { "1" } else { "0" };
+        self.repo.set_setting("grid_rows", &layout.rows.to_string())?;
+        self.repo.set_setting("grid_cols", &layout.cols.to_string())?;
+        self.repo.set_setting("show_home_key", b(layout.show_home))?;
+        self.repo.set_setting("show_back_key", b(layout.show_back))?;
+        crate::navigation::set_grid(layout);
+        self.ui.set_grid_rows(layout.rows);
+        self.ui.set_grid_cols(layout.cols);
+        self.refresh_grid()
     }
 
     fn apply_native_window_chrome(&self) {

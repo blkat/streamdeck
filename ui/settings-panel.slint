@@ -15,6 +15,11 @@ export component SettingsPanel inherits Rectangle {
     in-out property <string> lufs: "-16";
     in-out property <string> capture-max-s: "60";
     // Raccourcis / fenêtre
+    // Grille
+    in-out property <int> grid-rows: 3;
+    in-out property <int> grid-cols: 5;
+    in-out property <bool> show-home: true;
+    in-out property <bool> show-back: true;
     in-out property <bool> grid-shortcuts: true;
     in-out property <bool> show-letters: true;
     in-out property <bool> always-on-top: false;
@@ -83,6 +88,12 @@ export component SettingsPanel inherits Rectangle {
                     clicked => { root.section = "images"; }
                 }
                 NavItem {
+                    text: @tr("Grid");
+                    icon: @image-url("icons/ui/grid.svg");
+                    selected: root.section == "grid";
+                    clicked => { root.section = "grid"; }
+                }
+                NavItem {
                     text: @tr("Shortcuts");
                     icon: @image-url("icons/ui/keyboard.svg");
                     selected: root.section == "shortcuts";
@@ -136,6 +147,7 @@ export component SettingsPanel inherits Rectangle {
                         text: root.section == "audio" ? @tr("Audio")
                             : root.section == "sounds" ? @tr("Sounds")
                             : root.section == "images" ? @tr("Images")
+                            : root.section == "grid" ? @tr("Grid")
                             : root.section == "shortcuts" ? @tr("Shortcuts")
                             : root.section == "window" ? @tr("Window")
                             : @tr("Advanced");
@@ -287,6 +299,59 @@ export component SettingsPanel inherits Rectangle {
                             description: @tr("Pictures you can put on your keys: import a file or download from a link.");
                             icon: @image-url("icons/ui/photo.svg");
                             clicked => { root.open-image-library(); }
+                        }
+                    }
+
+                    // ===== Grille =====
+                    if root.section == "grid": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Rows");
+                            hint: @tr("From 1 to 8.");
+                            Stepper {
+                                value: root.grid-rows;
+                                minimum: 1;
+                                maximum: 8;
+                                changed(v) => {
+                                    root.grid-rows = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Columns");
+                            hint: @tr("From 1 to 10.");
+                            Stepper {
+                                value: root.grid-cols;
+                                minimum: 1;
+                                maximum: 10;
+                                changed(v) => {
+                                    root.grid-cols = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Home key");
+                            hint: @tr("Centre key that brings you back to the home page. Off: the centre becomes a normal key.");
+                            Switch {
+                                checked <=> root.show-home;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Back key in folders");
+                            hint: @tr("Bottom-right key inside folders. The arrow in the top bar always works too.");
+                            last: true;
+                            Switch {
+                                checked <=> root.show-back;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        Text {
+                            text: @tr("{} keys. If you shrink the grid, keys outside it are hidden, not deleted: they come back when you enlarge it. Keyboard letters cover the first 4 rows × 10 columns.", root.grid-rows * root.grid-cols);
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
                         }
                     }
 

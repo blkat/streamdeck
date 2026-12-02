@@ -9,6 +9,7 @@
 # Données runtime / utilisateur (créées au lancement)
 /soundboard.db
 /soundboard.db-*
+/soundboard.db.*.bak
 /temp/
 /logs/
 

@@ -34,10 +34,12 @@ export component SoundButton inherits Rectangle {
     private property <bool> is-back: root.kind-type == "back";
     private property <bool> is-system: self.is-home || self.is-back;
     private property <bool> is-empty: root.kind-type == "empty";
-    private property <bool> has-label: root.label != "";
+    // Sous 44 px, pas de place pour le nom : l'icône seule reste lisible.
+    private property <bool> has-label: root.label != "" && root.height >= 44px;
     // Touche vide en mode édition : emplacement « + » à remplir.
     private property <bool> placeholder: root.edit-mode && self.is-empty;
-    private property <length> icon-size: 26px;
+    // Icône et nom proportionnels à la taille de la touche (grilles denses).
+    private property <length> icon-size: min(26px, root.height * 0.36);
 
     width: 100%;
     height: 100%;
@@ -55,16 +57,16 @@ export component SoundButton inherits Rectangle {
     // --- Touches système ---
     if root.is-home: Image {
         source: @image-url("icons/ui/home.svg");
-        width: 28px;
-        height: 28px;
+        width: min(28px, root.height * 0.4);
+        height: self.width;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: Theme.accent;
     }
     if root.is-back: Image {
         source: @image-url("icons/ui/corner-up-left.svg");
-        width: 28px;
-        height: 28px;
+        width: min(28px, root.height * 0.4);
+        height: self.width;
         x: (parent.width - self.width) / 2;
         y: (parent.height - self.height) / 2;
         colorize: Theme.text-2;
@@ -162,37 +164,44 @@ export component SoundButton inherits Rectangle {
     }
 }
 
-export component Grid5x3 inherits Rectangle {
+// Grille de touches de taille libre (lignes × colonnes choisies dans les réglages).
+// La taille des touches s'adapte à la place disponible, entre 32 et 120 px.
+export component DeckGrid inherits Rectangle {
     in property <[SlotViewModel]> slots;
+    in property <int> rows: 3;
+    in property <int> cols: 5;
     in property <bool> edit-mode: false;
     in property <bool> show-shortcuts: true;
     callback slot-clicked(int, int);
 
-    VerticalLayout {
-        spacing: Theme.key-gap;
-        alignment: center;
-        for r in 3: HorizontalLayout {
-            spacing: Theme.key-gap;
-            alignment: center;
-            for c in 5: Rectangle {
-                width: Theme.key-size;
-                height: Theme.key-size;
-                property <SlotViewModel> slot: root.slots[r * 5 + c];
-                SoundButton {
-                    label: slot.label;
-                    kind-type: slot.kind;
-                    bg-color: slot.bg-color;
-                    use-slot-photo: slot.use-slot-photo;
-                    slot-photo: slot.slot-photo;
-                    show-slot-icon: slot.show-slot-icon;
-                    slot-icon: slot.slot-icon;
-                    alarm-armed: slot.alarm-armed;
-                    shortcut-label: slot.shortcut-label;
-                    show-shortcut: root.show-shortcuts;
-                    edit-mode: root.edit-mode;
-                    clicked => { root.slot-clicked(slot.row, slot.col); }
-                }
-            }
+    private property <length> gap: root.cols > 6 || root.rows > 4 ? 6px : Theme.key-gap;
+    private property <length> key: clamp(
+        min((root.width - (root.cols - 1) * root.gap) / max(1, root.cols),
+            (root.height - (root.rows - 1) * root.gap) / max(1, root.rows)),
+        32px, 120px);
+
+    for i in root.rows * root.cols: Rectangle {
+        property <int> r: floor(i / root.cols);
+        property <int> c: mod(i, root.cols);
+        property <SlotViewModel> slot: root.slots[i];
+        width: root.key;
+        height: root.key;
+        x: (root.width - (root.cols * root.key + (root.cols - 1) * root.gap)) / 2 + self.c * (root.key + root.gap);
+        y: (root.height - (root.rows * root.key + (root.rows - 1) * root.gap)) / 2 + self.r * (root.key + root.gap);
+        SoundButton {
+            label: slot.label;
+            kind-type: slot.kind;
+            bg-color: slot.bg-color;
+            use-slot-photo: slot.use-slot-photo;
+            slot-photo: slot.slot-photo;
+            show-slot-icon: slot.show-slot-icon;
+            slot-icon: slot.slot-icon;
+            alarm-armed: slot.alarm-armed;
+            shortcut-label: slot.shortcut-label;
+            // Sur de petites touches, la lettre de raccourci gêne la lecture du nom.
+            show-shortcut: root.show-shortcuts && root.key >= 56px;
+            edit-mode: root.edit-mode;
+            clicked => { root.slot-clicked(slot.row, slot.col); }
         }
     }
 }

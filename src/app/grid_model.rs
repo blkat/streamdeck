@@ -31,9 +31,12 @@ pub fn build_grid_slots(
     db_slots: &[Slot],
     at_root: bool,
 ) -> Vec<SlotViewModel> {
-    let mut models = Vec::with_capacity(15);
-    for row in 0..3 {
-        for col in 0..5 {
+    // Taille choisie dans Réglages → Grille. Les touches enregistrées hors de cette
+    // zone sont simplement masquées (elles réapparaissent si on agrandit la grille).
+    let grid = crate::navigation::grid();
+    let mut models = Vec::with_capacity(grid.cell_count());
+    for row in 0..grid.rows {
+        for col in 0..grid.cols {
             if is_home_slot(row, col) {
                 models.push(SlotViewModel {
                     row,

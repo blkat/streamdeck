@@ -492,3 +492,123 @@ msgstr "Interpréteurs de scripts"
 
 msgid "Leave empty to detect them automatically."
 msgstr "Laissez vide pour les détecter automatiquement."
+
+msgid "Add a file, record your mic or your PC, or import from a URL."
+msgstr "Ajoutez un fichier, enregistrez votre micro ou votre PC, ou importez depuis une URL."
+
+msgid "Advanced — keyboard shortcut ({})"
+msgstr "Avancé — raccourci clavier ({})"
+
+msgid "Alarm sound — pick one in the list"
+msgstr "Son de l'alarme — choisissez-le dans la liste"
+
+msgid "Alarm sound: {}"
+msgstr "Son de l'alarme : {}"
+
+msgid "Appearance"
+msgstr "Apparence"
+
+msgid "Applause"
+msgstr "Applaudissements"
+
+msgid "At a time"
+msgstr "À une heure"
+
+msgid "Color and icon"
+msgstr "Couleur et icône"
+
+msgid "Configure key"
+msgstr "Configurer la touche"
+
+msgid "Delete « {} » ?"
+msgstr "Supprimer « {} » ?"
+
+msgid "Done — name it and save, or record again"
+msgstr "Terminé — nommez-le et enregistrez, ou recommencez"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Folder name"
+msgstr "Nom du dossier"
+
+msgid "Import"
+msgstr "Importer"
+
+msgid "Key type"
+msgstr "Type de touche"
+
+msgid "Music"
+msgstr "Musique"
+
+msgid "Name shown on the key"
+msgstr "Nom affiché sur la touche"
+
+msgid "No sound matches « {} »"
+msgstr "Aucun son ne correspond à « {} »"
+
+msgid "No sound yet — import one."
+msgstr "Aucun son pour l'instant — importez-en un."
+
+msgid "Or paste an image link (https://…)"
+msgstr "Ou collez un lien d'image (https://…)"
+
+msgid "PC output"
+msgstr "Sortie PC"
+
+msgid "Press the button to start"
+msgstr "Appuyez sur le bouton pour commencer"
+
+msgid "Preview"
+msgstr "Aperçu"
+
+msgid "Record a sound"
+msgstr "Enregistrer un son"
+
+msgid "Recording — press the button to stop"
+msgstr "Enregistrement — appuyez sur le bouton pour arrêter"
+
+msgid "Rings at"
+msgstr "Sonne à"
+
+msgid "Saving creates the sub-menu. In play mode, click the key to open it."
+msgstr "Enregistrer crée le sous-menu. En mode lecture, cliquez la touche pour l'ouvrir."
+
+msgid "Script file"
+msgstr "Fichier du script"
+
+msgid "Search"
+msgstr "Rechercher"
+
+msgid "Search a sound"
+msgstr "Rechercher un son"
+
+msgid "Sound — pick one in the list"
+msgstr "Son — choisissez-le dans la liste"
+
+msgid "Sound: {}"
+msgstr "Son : {}"
+
+msgid "Start REC, then play the sound in your browser, YouTube…"
+msgstr "Lancez REC, puis jouez le son dans votre navigateur, YouTube…"
+
+msgid "Test the alarm"
+msgstr "Tester l'alarme"
+
+msgid "This key does nothing. Choose a type on the left to give it an action."
+msgstr "Cette touche ne fait rien. Choisissez un type à gauche pour lui donner une action."
+
+msgid "Trim"
+msgstr "Découper"
+
+msgid "Your library is empty"
+msgstr "Votre bibliothèque est vide"
+
+msgid "Your voice or a sound near the microphone."
+msgstr "Votre voix ou un son près du micro."
+
+msgid "other"
+msgstr "autre"
+
+msgid "{} sound(s)"
+msgstr "{} son(s)"

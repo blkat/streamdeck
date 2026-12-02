@@ -1,0 +1,508 @@
+import { Theme } from "theme.slint";
+import { IconButton, Button2, PanelHeader, Segmented, NavItem, FieldLabel } from "controls.slint";
+import { SoundButton } from "grid.slint";
+import { LibraryItem, SoundRow } from "library-panel.slint";
+import { ComboBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
+
+// Liste de sons sélectionnable (choix du son d'une touche ou d'une alarme), avec recherche.
+component SoundPicker inherits VerticalLayout {
+    in property <[LibraryItem]> items;
+    in property <int> selected-id: -1;
+    in-out property <string> query;
+    callback search(string);
+    callback pick(int);
+    callback play(int);
+    callback import-file();
+
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: Theme.sp-2;
+        LineEdit {
+            horizontal-stretch: 1;
+            text <=> root.query;
+            placeholder-text: @tr("Search a sound");
+            edited(t) => { root.search(t); }
+        }
+        Button2 {
+            text: @tr("Import");
+            has-icon: true;
+            icon: @image-url("icons/ui/plus.svg");
+            clicked => { root.import-file(); }
+        }
+    }
+    Rectangle {
+        height: 168px;
+        border-radius: Theme.radius;
+        background: Theme.surface-1;
+        border-width: 1px;
+        border-color: Theme.border;
+        if root.items.length == 0: Text {
+            text: root.query != "" ? @tr("No sound matches « {} »", root.query) : @tr("No sound yet — import one.");
+            color: Theme.text-3;
+            font-size: Theme.font-sm;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        ListView {
+            for it in root.items: HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 6px;
+                SoundRow {
+                    item: it;
+                    show-actions: false;
+                    selected: it.id == root.selected-id;
+                    play => { root.play(it.id); }
+                    clicked => { root.pick(it.id); }
+                }
+            }
+        }
+    }
+}
+
+// Éditeur de touche : aperçu + type à gauche, réglages à droite, raccourci dans « Avancé ».
+export component SlotEditor inherits Rectangle {
+    // Contenu de la touche
+    in-out property <string> kind: "empty";
+    in-out property <string> label;
+    in property <string> sound-title;
+    in property <int> sound-id: -1;
+    in-out property <string> appearance: "color";
+    in property <brush> color-brush;
+    in property <string> icon-name;
+    in property <image> icon-preview;
+    in property <image> photo-preview;
+    in-out property <string> image-url;
+    in-out property <string> script;
+    in property <string> script-shell: "powershell";
+    // Alarme
+    in property <string> alarm-mode: "clock";
+    in property <[string]> hour-options;
+    in property <[string]> minute-options;
+    in-out property <int> alarm-hour-index;
+    in-out property <int> alarm-minute-index;
+    in-out property <int> alarm-minutes;
+    in-out property <string> alarm-minutes-text;
+    in property <[int]> alarm-presets;
+    // Raccourci
+    in property <string> shortcut-label;
+    in property <bool> shortcut-capturing;
+    in property <string> shortcut-error;
+    // Sons
+    in property <[LibraryItem]> sounds;
+    in-out property <string> sound-query;
+
+    private property <bool> advanced-open: false;
+
+    callback close();
+    callback save();
+    callback drag();
+    callback set-kind(string);
+    callback set-appearance(string);
+    callback open-color-picker();
+    callback open-icon-picker();
+    callback import-image-file();
+    callback open-image-library();
+    callback clear-image();
+    callback import-image-url(string);
+    callback set-script-shell(string);
+    callback browse-script();
+    callback set-alarm-mode(string);
+    callback test-alarm();
+    callback shortcut-capture();
+    callback shortcut-default();
+    callback sound-search(string);
+    callback sound-pick(int);
+    callback sound-play(int);
+    callback sound-import();
+
+    background: Theme.bg;
+
+    HorizontalLayout {
+        // --- Colonne gauche : aperçu en direct + type ---
+        Rectangle {
+            width: 176px;
+            background: Theme.surface-1;
+            VerticalLayout {
+                padding: Theme.sp-3;
+                spacing: 2px;
+                FieldLabel { text: @tr("Preview"); }
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: Theme.sp-2;
+                    padding-bottom: Theme.sp-3;
+                    Rectangle {
+                        width: 96px;
+                        height: 96px;
+                        SoundButton {
+                            label: root.kind == "empty" ? "" : root.label;
+                            kind-type: root.kind;
+                            bg-color: root.color-brush;
+                            use-slot-photo: root.kind != "empty" && root.appearance == "image";
+                            slot-photo: root.photo-preview;
+                            show-slot-icon: root.kind != "empty" && root.appearance == "color" && root.icon-name != "";
+                            slot-icon: root.icon-preview;
+                            show-shortcut: false;
+                        }
+                    }
+                }
+                FieldLabel { text: @tr("Key type"); }
+                NavItem {
+                    text: @tr("Empty");
+                    icon: @image-url("icons/ui/circle-off.svg");
+                    selected: root.kind == "empty";
+                    clicked => { root.set-kind("empty"); }
+                }
+                NavItem {
+                    text: @tr("Sound");
+                    icon: @image-url("icons/ui/music.svg");
+                    selected: root.kind == "sound";
+                    clicked => { root.set-kind("sound"); }
+                }
+                NavItem {
+                    text: @tr("Folder");
+                    icon: @image-url("icons/ui/folder.svg");
+                    selected: root.kind == "folder";
+                    clicked => { root.set-kind("folder"); }
+                }
+                NavItem {
+                    text: "Script";
+                    icon: @image-url("icons/ui/terminal.svg");
+                    selected: root.kind == "script";
+                    clicked => { root.set-kind("script"); }
+                }
+                NavItem {
+                    text: @tr("Alarm");
+                    icon: @image-url("icons/ui/alarm.svg");
+                    selected: root.kind == "alarm";
+                    clicked => { root.set-kind("alarm"); }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Rectangle {
+                x: parent.width - 1px;
+                width: 1px;
+                background: Theme.border;
+            }
+        }
+
+        // --- Colonne droite ---
+        VerticalLayout {
+            horizontal-stretch: 1;
+            PanelHeader {
+                title: @tr("Configure key");
+                close => { root.close(); }
+                drag => { root.drag(); }
+            }
+
+            ScrollView {
+                vertical-stretch: 1;
+                VerticalLayout {
+                    padding: Theme.sp-4;
+                    padding-top: Theme.sp-3;
+                    spacing: Theme.sp-3;
+                    alignment: start;
+
+                    if root.kind == "empty": Text {
+                        text: @tr("This key does nothing. Choose a type on the left to give it an action.");
+                        color: Theme.text-2;
+                        font-size: Theme.font-md;
+                        wrap: word-wrap;
+                    }
+
+                    if root.kind != "empty": VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
+                        LineEdit {
+                            text <=> root.label;
+                            placeholder-text: root.kind == "folder" ? @tr("Music") : @tr("Applause");
+                        }
+                        if root.kind == "folder": Text {
+                            text: @tr("Saving creates the sub-menu. In play mode, click the key to open it.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // ===== Son =====
+                    if root.kind == "sound": VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel {
+                            text: root.sound-title == "" ? @tr("Sound — pick one in the list") : @tr("Sound: {}", root.sound-title);
+                        }
+                        SoundPicker {
+                            items: root.sounds;
+                            selected-id: root.sound-id;
+                            query <=> root.sound-query;
+                            search(t) => { root.sound-search(t); }
+                            pick(id) => { root.sound-pick(id); }
+                            play(id) => { root.sound-play(id); }
+                            import-file => { root.sound-import(); }
+                        }
+                    }
+
+                    // ===== Script =====
+                    if root.kind == "script": VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel { text: @tr("Interpreter"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: ["PowerShell", "CMD", "Bash", "Python"];
+                                index: root.script-shell == "cmd" ? 1 : root.script-shell == "bash" ? 2 : root.script-shell == "python" ? 3 : 0;
+                                selected(i) => {
+                                    root.set-script-shell(i == 1 ? "cmd" : i == 2 ? "bash" : i == 3 ? "python" : "powershell");
+                                }
+                            }
+                        }
+                        FieldLabel { text: @tr("Script file"); }
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                text <=> root.script;
+                                placeholder-text: "C:\\scripts\\action.ps1";
+                            }
+                            Button2 {
+                                text: @tr("Browse");
+                                clicked => { root.browse-script(); }
+                            }
+                        }
+                    }
+
+                    // ===== Alarme =====
+                    if root.kind == "alarm": VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("At a time"), @tr("Timer")];
+                                index: root.alarm-mode == "timer" ? 1 : 0;
+                                selected(i) => { root.set-alarm-mode(i == 1 ? "timer" : "clock"); }
+                            }
+                        }
+                        if root.alarm-mode == "clock": HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            alignment: start;
+                            FieldLabel { text: @tr("Rings at"); vertical-alignment: center; }
+                            ComboBox {
+                                width: 76px;
+                                model: root.hour-options;
+                                current-index <=> root.alarm-hour-index;
+                            }
+                            Text { text: ":"; color: Theme.text-2; vertical-alignment: center; }
+                            ComboBox {
+                                width: 76px;
+                                model: root.minute-options;
+                                current-index <=> root.alarm-minute-index;
+                            }
+                        }
+                        if root.alarm-mode == "timer": HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            alignment: start;
+                            for p in root.alarm-presets: Button2 {
+                                text: p + " min";
+                                variant: root.alarm-minutes == p ? "primary" : "secondary";
+                                clicked => {
+                                    root.alarm-minutes = p;
+                                    root.alarm-minutes-text = "" + p;
+                                }
+                            }
+                            LineEdit {
+                                width: 90px;
+                                text <=> root.alarm-minutes-text;
+                                placeholder-text: @tr("other");
+                            }
+                        }
+                        FieldLabel {
+                            text: root.sound-title == "" ? @tr("Alarm sound — pick one in the list") : @tr("Alarm sound: {}", root.sound-title);
+                        }
+                        SoundPicker {
+                            items: root.sounds;
+                            selected-id: root.sound-id;
+                            query <=> root.sound-query;
+                            search(t) => { root.sound-search(t); }
+                            pick(id) => { root.sound-pick(id); }
+                            play(id) => { root.sound-play(id); }
+                            import-file => { root.sound-import(); }
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button2 {
+                                text: @tr("Test the alarm");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/alarm.svg");
+                                clicked => { root.test-alarm(); }
+                            }
+                        }
+                    }
+
+                    // ===== Apparence =====
+                    if root.kind != "empty": VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel { text: @tr("Appearance"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("Color and icon"), @tr("Image")];
+                                index: root.appearance == "image" ? 1 : 0;
+                                selected(i) => { root.set-appearance(i == 1 ? "image" : "color"); }
+                            }
+                        }
+                        if root.appearance == "color": HorizontalLayout {
+                            spacing: Theme.sp-3;
+                            alignment: start;
+                            padding-top: 4px;
+                            Rectangle {
+                                width: 40px;
+                                height: 40px;
+                                border-radius: Theme.radius;
+                                background: root.color-brush;
+                                border-width: 2px;
+                                border-color: color-touch.has-hover ? Theme.accent : Theme.border-strong;
+                                color-touch := TouchArea { clicked => { root.open-color-picker(); } }
+                            }
+                            Text { text: @tr("Color"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
+                            Rectangle {
+                                width: 40px;
+                                height: 40px;
+                                border-radius: Theme.radius;
+                                background: Theme.surface-2;
+                                border-width: 2px;
+                                border-color: icon-touch.has-hover ? Theme.accent : Theme.border-strong;
+                                Image {
+                                    source: root.icon-preview;
+                                    width: 24px;
+                                    height: 24px;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                icon-touch := TouchArea { clicked => { root.open-icon-picker(); } }
+                            }
+                            Text { text: @tr("Icon"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
+                        }
+                        if root.appearance == "image": VerticalLayout {
+                            spacing: Theme.sp-2;
+                            padding-top: 4px;
+                            HorizontalLayout {
+                                spacing: Theme.sp-2;
+                                alignment: start;
+                                Button2 {
+                                    text: @tr("File");
+                                    has-icon: true;
+                                    icon: @image-url("icons/ui/plus.svg");
+                                    clicked => { root.import-image-file(); }
+                                }
+                                Button2 {
+                                    text: @tr("Image library");
+                                    has-icon: true;
+                                    icon: @image-url("icons/ui/photo.svg");
+                                    clicked => { root.open-image-library(); }
+                                }
+                                Button2 {
+                                    text: @tr("Clear");
+                                    clicked => { root.clear-image(); }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: Theme.sp-2;
+                                url-input := LineEdit {
+                                    horizontal-stretch: 1;
+                                    text <=> root.image-url;
+                                    placeholder-text: @tr("Or paste an image link (https://…)");
+                                    accepted => { root.import-image-url(self.text); }
+                                }
+                                Button2 {
+                                    text: @tr("Download");
+                                    clicked => { root.import-image-url(url-input.text); }
+                                }
+                            }
+                        }
+                    }
+
+                    // ===== Avancé : raccourci clavier =====
+                    Rectangle {
+                        height: 32px;
+                        border-radius: Theme.radius;
+                        background: adv-touch.has-hover ? Theme.surface-2 : transparent;
+                        HorizontalLayout {
+                            padding-left: 4px;
+                            spacing: 6px;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: root.advanced-open ? @image-url("icons/ui/chevron-down.svg") : @image-url("icons/ui/chevron-right.svg");
+                                    width: 16px;
+                                    height: 16px;
+                                    colorize: Theme.text-2;
+                                }
+                            }
+                            Text {
+                                text: @tr("Advanced — keyboard shortcut ({})", root.shortcut-label);
+                                color: Theme.text-2;
+                                font-size: Theme.font-sm;
+                                vertical-alignment: center;
+                            }
+                        }
+                        adv-touch := TouchArea { clicked => { root.advanced-open = !root.advanced-open; } }
+                    }
+                    if root.advanced-open || root.shortcut-capturing || root.shortcut-error != "": VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.shortcut-capturing ? @tr("Press a key…") : @tr("Key: {}", root.shortcut-label);
+                                color: root.shortcut-capturing ? Theme.accent : Theme.text;
+                                font-size: Theme.font-md;
+                                vertical-alignment: center;
+                            }
+                            Button2 {
+                                text: @tr("Change");
+                                variant: root.shortcut-capturing ? "primary" : "secondary";
+                                clicked => { root.shortcut-capture(); }
+                            }
+                            Button2 {
+                                text: @tr("Default");
+                                clicked => { root.shortcut-default(); }
+                            }
+                        }
+                        if root.shortcut-error != "": Text {
+                            text: root.shortcut-error;
+                            color: Theme.danger-text;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            // --- Pied : Annuler / Enregistrer ---
+            Rectangle {
+                height: 56px;
+                background: Theme.surface-1;
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: Theme.border;
+                }
+                HorizontalLayout {
+                    padding: Theme.sp-3;
+                    spacing: Theme.sp-2;
+                    alignment: end;
+                    Button2 {
+                        text: @tr("Cancel");
+                        clicked => { root.close(); }
+                    }
+                    Button2 {
+                        text: @tr("Save");
+                        variant: "primary";
+                        has-icon: true;
+                        icon: @image-url("icons/ui/check.svg");
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+        }
+    }
+}

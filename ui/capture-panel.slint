@@ -1,0 +1,187 @@
+import { Theme } from "theme.slint";
+import { Button2, PanelHeader, Segmented, FieldLabel } from "controls.slint";
+import { ComboBox, LineEdit } from "std-widgets.slint";
+
+// Enregistrement : source + périphérique, gros bouton REC, puis nom et sauvegarde une fois terminé.
+// États : idle → recording → ready (→ saving) ; « Refaire » relance un enregistrement.
+export component CapturePanel inherits Rectangle {
+    in property <string> source: "microphone";
+    in property <bool> loopback-available: false;
+    in property <[string]> devices;
+    in property <int> device-index: 0;
+    in property <string> device-hint: "";
+    in property <string> state: "idle";
+    in property <string> timer: "00:00";
+    in property <float> level: 0;
+    in-out property <string> title: "";
+    callback set-source(string);
+    callback set-device(int);
+    callback record-toggle();
+    callback save();
+    callback refine();
+    callback close();
+    callback drag();
+
+    private property <bool> recording: root.state == "recording";
+    private property <bool> ready: root.state == "ready";
+    private property <bool> saving: root.state == "saving";
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        PanelHeader {
+            title: @tr("Record a sound");
+            subtitle: root.source == "loopback"
+                ? @tr("Start REC, then play the sound in your browser, YouTube…")
+                : @tr("Your voice or a sound near the microphone.");
+            close => { root.close(); }
+            drag => { root.drag(); }
+        }
+
+        HorizontalLayout {
+            padding: Theme.sp-4;
+            padding-bottom: 0;
+            spacing: Theme.sp-3;
+            VerticalLayout {
+                spacing: 6px;
+                FieldLabel { text: @tr("Source"); }
+                Segmented {
+                    options: root.loopback-available ? [@tr("Microphone"), @tr("PC output")] : [@tr("Microphone")];
+                    index: root.source == "loopback" ? 1 : 0;
+                    selected(i) => {
+                        if (!root.recording && !root.saving) {
+                            root.set-source(i == 1 ? "loopback" : "microphone");
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 6px;
+                FieldLabel { text: root.source == "loopback" ? @tr("Output to record") : @tr("Microphone"); }
+                ComboBox {
+                    model: root.devices;
+                    current-index: root.device-index;
+                    enabled: !root.recording && !root.saving;
+                    selected(_) => { root.set-device(self.current-index); }
+                }
+            }
+        }
+
+        // --- Zone centrale : bouton REC, minuteur, niveau ---
+        VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Theme.sp-3;
+            padding-left: Theme.sp-4;
+            padding-right: Theme.sp-4;
+
+            HorizontalLayout {
+                alignment: center;
+                rec := Rectangle {
+                    width: 76px;
+                    height: 76px;
+                    border-radius: 38px;
+                    background: rec-touch.has-hover ? Theme.danger-hover : Theme.danger;
+                    border-width: 4px;
+                    border-color: root.recording ? #ffffff33 : Theme.danger-bg;
+                    opacity: root.saving ? 0.4 : 1;
+                    // Rond = REC ; carré = Stop pendant l'enregistrement.
+                    Rectangle {
+                        width: root.recording ? 24px : 26px;
+                        height: root.recording ? 24px : 26px;
+                        border-radius: root.recording ? 4px : 13px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        background: #ffffff;
+                        animate width, height, border-radius { duration: 120ms; }
+                    }
+                    rec-touch := TouchArea {
+                        enabled: !root.saving;
+                        clicked => { root.record-toggle(); }
+                    }
+                }
+            }
+            Text {
+                text: root.timer;
+                color: root.recording ? Theme.danger-text : Theme.text;
+                font-size: 30px;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+            Text {
+                text: root.recording ? @tr("Recording — press the button to stop")
+                    : root.ready ? @tr("Done — name it and save, or record again")
+                    : root.saving ? @tr("Normalizing and saving…")
+                    : @tr("Press the button to start");
+                color: Theme.text-2;
+                font-size: Theme.font-sm;
+                horizontal-alignment: center;
+            }
+            // VU-mètre
+            Rectangle {
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.surface-2;
+                Rectangle {
+                    x: 0;
+                    width: parent.width * max(0, min(1, root.level));
+                    height: parent.height;
+                    border-radius: 4px;
+                    background: root.level > 0.85 ? Theme.danger : Theme.success;
+                }
+            }
+            Text {
+                text: root.device-hint;
+                color: Theme.text-3;
+                font-size: Theme.font-xs;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        // --- Après l'enregistrement : nom + actions ---
+        if root.ready || root.saving: Rectangle {
+            background: Theme.surface-1;
+            height: 64px;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding: Theme.sp-3;
+                padding-left: Theme.sp-4;
+                spacing: Theme.sp-2;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text <=> root.title;
+                        placeholder-text: @tr("Name (e.g. Applause)");
+                        enabled: !root.saving;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button2 {
+                        text: @tr("Trim");
+                        has-icon: true;
+                        icon: @image-url("icons/ui/scissors.svg");
+                        clicked => { root.refine(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button2 {
+                        text: @tr("Save");
+                        variant: "primary";
+                        has-icon: true;
+                        icon: @image-url("icons/ui/check.svg");
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+        }
+    }
+}

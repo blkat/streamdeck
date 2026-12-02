@@ -1,0 +1,197 @@
+import { Theme } from "theme.slint";
+import { IconButton, Button2, PanelHeader } from "controls.slint";
+import { LineEdit, ListView } from "std-widgets.slint";
+
+// Un son de la bibliothèque (liste déjà filtrée par la recherche, côté Rust).
+export struct LibraryItem {
+    id: int,
+    title: string,
+    duration: string,
+}
+
+// Ligne de son : lecture, titre, durée, découper, supprimer (avec confirmation).
+export component SoundRow inherits Rectangle {
+    in property <LibraryItem> item;
+    in property <bool> selected: false;
+    in property <bool> confirm-delete: false;
+    in property <bool> show-actions: true;
+    callback play();
+    callback trim();
+    callback ask-delete();
+    callback confirm();
+    callback cancel-delete();
+    callback clicked();
+
+    height: 40px;
+    border-radius: Theme.radius;
+    background: root.confirm-delete ? Theme.danger-bg
+        : root.selected ? Theme.accent-bg
+        : (row-touch.has-hover ? Theme.surface-2 : transparent);
+    border-width: root.selected ? 1px : 0px;
+    border-color: Theme.accent;
+
+    row-touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: Theme.sp-1;
+        VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: @image-url("icons/ui/player-play.svg");
+                icon-color: Theme.accent;
+                icon-size: 16px;
+                clicked => { root.play(); }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.confirm-delete ? @tr("Delete « {} » ?", root.item.title) : root.item.title;
+            color: root.confirm-delete ? Theme.danger-text : Theme.text;
+            font-size: Theme.font-md;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if !root.confirm-delete: Text {
+            text: root.item.duration;
+            color: Theme.text-3;
+            font-size: Theme.font-xs;
+            vertical-alignment: center;
+        }
+        if root.show-actions && !root.confirm-delete: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: @image-url("icons/ui/scissors.svg");
+                icon-size: 16px;
+                clicked => { root.trim(); }
+            }
+        }
+        if root.show-actions && !root.confirm-delete: VerticalLayout {
+            alignment: center;
+            IconButton {
+                icon: @image-url("icons/ui/trash.svg");
+                icon-size: 16px;
+                clicked => { root.ask-delete(); }
+            }
+        }
+        if root.confirm-delete: VerticalLayout {
+            alignment: center;
+            Button2 {
+                height: 28px;
+                text: @tr("Cancel");
+                clicked => { root.cancel-delete(); }
+            }
+        }
+        if root.confirm-delete: VerticalLayout {
+            alignment: center;
+            Button2 {
+                height: 28px;
+                text: @tr("Delete");
+                variant: "danger-soft";
+                clicked => { root.confirm(); }
+            }
+        }
+    }
+}
+
+// Bibliothèque de sons : recherche + ajout (fichier / enregistrer / URL) + liste avec actions par ligne.
+export component LibraryPanel inherits Rectangle {
+    in property <[LibraryItem]> items;
+    in-out property <string> query: "";
+    in-out property <int> confirm-delete-id: -1;
+    callback search(string);
+    callback play(int);
+    callback trim(int);
+    callback delete(int);
+    callback add-file();
+    callback record();
+    callback from-url();
+    callback close();
+    callback drag();
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        PanelHeader {
+            title: @tr("Sound library");
+            subtitle: root.items.length == 0 && root.query == "" ? ""
+                : @tr("{} sound(s)", root.items.length);
+            close => { root.close(); }
+            drag => { root.drag(); }
+        }
+
+        HorizontalLayout {
+            padding: Theme.sp-3;
+            padding-bottom: Theme.sp-2;
+            spacing: Theme.sp-2;
+            LineEdit {
+                horizontal-stretch: 1;
+                text <=> root.query;
+                placeholder-text: @tr("Search");
+                edited(t) => { root.search(t); }
+            }
+            Button2 {
+                text: @tr("File");
+                variant: "primary";
+                has-icon: true;
+                icon: @image-url("icons/ui/plus.svg");
+                clicked => { root.add-file(); }
+            }
+            Button2 {
+                text: @tr("Record");
+                has-icon: true;
+                icon: @image-url("icons/ui/microphone.svg");
+                clicked => { root.record(); }
+            }
+            Button2 {
+                text: "URL";
+                has-icon: true;
+                icon: @image-url("icons/ui/link.svg");
+                clicked => { root.from-url(); }
+            }
+        }
+
+        if root.items.length == 0: VerticalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            spacing: Theme.sp-1;
+            Text {
+                text: root.query != "" ? @tr("No sound matches « {} »", root.query) : @tr("Your library is empty");
+                color: Theme.text;
+                font-size: Theme.font-md;
+                horizontal-alignment: center;
+            }
+            if root.query == "": Text {
+                text: @tr("Add a file, record your mic or your PC, or import from a URL.");
+                color: Theme.text-3;
+                font-size: Theme.font-sm;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+        }
+
+        if root.items.length > 0: ListView {
+            vertical-stretch: 1;
+            for it in root.items: HorizontalLayout {
+                padding-left: Theme.sp-2;
+                padding-right: Theme.sp-3;
+                SoundRow {
+                    item: it;
+                    confirm-delete: root.confirm-delete-id == it.id;
+                    play => { root.play(it.id); }
+                    trim => { root.trim(it.id); }
+                    ask-delete => { root.confirm-delete-id = it.id; }
+                    cancel-delete => { root.confirm-delete-id = -1; }
+                    confirm => {
+                        root.confirm-delete-id = -1;
+                        root.delete(it.id);
+                    }
+                    clicked => { root.play(it.id); }
+                }
+            }
+        }
+    }
+}

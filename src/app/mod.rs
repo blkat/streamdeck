@@ -42,18 +42,12 @@ use crate::AppWindow;
 /// Fenêtre principale compacte (grille + barre + volume).
 const COMPACT_WINDOW_W: u32 = 520;
 const COMPACT_WINDOW_H: u32 = 362;
-/// Panneau de réglages : taille fixe pour toutes les sections.
-const SETTINGS_MODAL_W: u32 = 620;
-const SETTINGS_MODAL_H: u32 = 460;
-const SLOT_EDITOR_MODAL_W: u32 = 480;
-const SLOT_EDITOR_MODAL_H_MIN: u32 = 300;
-const SLOT_EDITOR_MODAL_H_MAX: u32 = 1020;
-const LIBRARY_MODAL_W: u32 = 420;
-const LIBRARY_MODAL_H: u32 = 520;
+/// Taille commune des panneaux plein écran (réglages, bibliothèque, capture, éditeur de touche) :
+/// la fenêtre ne change pas de taille en passant de l'un à l'autre.
+const PANEL_W: u32 = 620;
+const PANEL_H: u32 = 460;
 const IMAGE_LIBRARY_MODAL_W: u32 = 460;
 const IMAGE_LIBRARY_MODAL_H: u32 = 600;
-const CAPTURE_MODAL_W: u32 = 440;
-const CAPTURE_MODAL_H: u32 = 540;
 const CLIP_MODAL_W: u32 = 560;
 const CLIP_MODAL_H: u32 = 580;
 const URL_MODAL_W: u32 = 560;
@@ -101,7 +95,6 @@ pub struct Application {
     /// Noms de fichiers alignés sur `image-library-titles` dans l’UI.
     image_library_files: RefCell<Vec<String>>,
     image_library_pick_mode: RefCell<bool>,
-    library_pick_mode: RefCell<bool>,
     slot_editor_selected_sound_id: RefCell<Option<i64>>,
     modal_back_stack: RefCell<Vec<UtilityModal>>,
     /// Fichier audio temporaire chargé depuis une URL (aperçu / découpe).
@@ -178,7 +171,6 @@ pub fn run() -> Result<()> {
         slot_editor_custom_image: RefCell::new(None),
         image_library_files: RefCell::new(Vec::new()),
         image_library_pick_mode: RefCell::new(false),
-        library_pick_mode: RefCell::new(false),
         slot_editor_selected_sound_id: RefCell::new(None),
         modal_back_stack: RefCell::new(Vec::new()),
         url_preview_wav: Arc::new(Mutex::new(None)),
@@ -251,30 +243,20 @@ fn wire_callbacks(app: Rc<Application>) {
 
     let a = app.clone();
     app.ui.on_open_library(move || {
-        *a.library_pick_mode.borrow_mut() = false;
-        a.ui.set_library_pick_mode(false);
+        a.ui.set_library_query("".into());
         a.open_utility_modal(UtilityModal::Library);
-        let _ = a.refresh_library();
+        a.report(a.refresh_library());
     });
     let a = app.clone();
-    app.ui.on_close_library(move || {
-        if *a.library_pick_mode.borrow() {
-            a.ui.set_show_library(false);
-            *a.library_pick_mode.borrow_mut() = false;
-            a.ui.set_library_pick_mode(false);
-            a.ui.set_show_slot_editor(true);
-        } else {
-            a.close_utility_modal(UtilityModal::Library);
-        }
-    });
+    app.ui.on_close_library(move || a.close_utility_modal(UtilityModal::Library));
     let a = app.clone();
-    app.ui.on_library_choose(move || {
-        if let Err(e) = a.library_choose() {
-            a.show_error(format!("Bibliothèque : {e:#}"));
-        }
-    });
+    app.ui.on_library_search(move |_| a.report(a.refresh_library()));
     let a = app.clone();
-    app.ui.on_slot_open_sound_library(move || a.open_sound_library_picker());
+    app.ui.on_library_play(move |id| a.report(a.library_play(id as i64)));
+    let a = app.clone();
+    app.ui.on_library_trim(move |id| a.report(a.library_trim(id as i64)));
+    let a = app.clone();
+    app.ui.on_slot_sound_pick(move |id| a.report(a.sync_slot_editor_sound(Some(id as i64))));
 
     let a = app.clone();
     app.ui.on_open_image_library(move || {
@@ -452,13 +434,7 @@ fn wire_callbacks(app: Rc<Application>) {
         }
     });
     let a = app.clone();
-    app.ui.on_library_delete(move || {
-        a.report(a.library_delete());
-    });
-    let a = app.clone();
-    app.ui.on_library_preview(move || {
-        a.report(a.library_preview());
-    });
+    app.ui.on_library_delete(move |id| a.report(a.library_delete(id as i64)));
 
     let a = app.clone();
     app.ui.on_slot_editor_save(move || {
@@ -489,7 +465,6 @@ fn wire_callbacks(app: Rc<Application>) {
         a.sync_slot_editor_color_preview();
         a.ui.set_slot_editor_icon("".into());
         a.sync_slot_editor_icon_preview();
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_kind_sound(move || {
@@ -499,14 +474,12 @@ fn wire_callbacks(app: Rc<Application>) {
         a.sync_slot_editor_color_preview();
         let sid = a.editing_slot_sound_id();
         let _ = a.sync_slot_editor_sound(sid);
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_kind_folder(move || {
         a.ui.set_slot_editor_kind("folder".into());
         a.ui
             .set_slot_editor_color(default_color_for_kind(SlotKind::Folder).into());
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_kind_script(move || {
@@ -515,7 +488,6 @@ fn wire_callbacks(app: Rc<Application>) {
         a.sync_slot_editor_color_preview();
         a.ui
             .set_slot_editor_script_shell(default_script_shell().into());
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_script_shell(move |shell| {
@@ -537,17 +509,14 @@ fn wire_callbacks(app: Rc<Application>) {
         a.ui.set_slot_editor_alarm_mode("timer".into());
         let sid = a.editing_slot_sound_id();
         let _ = a.sync_slot_editor_sound(sid);
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_alarm_mode_clock(move || {
         a.ui.set_slot_editor_alarm_mode("clock".into());
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_alarm_mode_timer(move || {
         a.ui.set_slot_editor_alarm_mode("timer".into());
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_test_alarm(move || {
@@ -588,14 +557,12 @@ fn wire_callbacks(app: Rc<Application>) {
     app.ui.on_slot_set_appearance_color(move || {
         a.ui.set_slot_editor_appearance("color".into());
         a.sync_slot_editor_icon_preview();
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_set_appearance_image(move || {
         a.ui.set_slot_editor_appearance("image".into());
         a.clear_invalid_editor_image_inheritance();
         a.sync_slot_editor_photo_preview();
-        a.resize_slot_editor_if_open();
     });
     let a = app.clone();
     app.ui.on_slot_import_image_file(move || {
@@ -683,10 +650,10 @@ fn finish_url_load(
 impl Application {
     fn utility_modal_size(modal: UtilityModal) -> (u32, u32) {
         match modal {
-            UtilityModal::Settings => (SETTINGS_MODAL_W, SETTINGS_MODAL_H),
-            UtilityModal::Library => (LIBRARY_MODAL_W, LIBRARY_MODAL_H),
+            UtilityModal::Settings => (PANEL_W, PANEL_H),
+            UtilityModal::Library => (PANEL_W, PANEL_H),
             UtilityModal::ImageLibrary => (IMAGE_LIBRARY_MODAL_W, IMAGE_LIBRARY_MODAL_H),
-            UtilityModal::Capture => (CAPTURE_MODAL_W, CAPTURE_MODAL_H),
+            UtilityModal::Capture => (PANEL_W, PANEL_H),
             UtilityModal::ClipEditor => (CLIP_MODAL_W, CLIP_MODAL_H),
             UtilityModal::UrlClip => (URL_MODAL_W, URL_MODAL_H),
         }
@@ -812,11 +779,27 @@ impl Application {
         Ok(all)
     }
 
+    /// Liste des sons affichée (bibliothèque et éditeur de touche), filtrée par la recherche.
     fn refresh_library(&self) -> Result<()> {
-        let sounds = self.repo.list_sounds()?;
-        let titles: Vec<SharedString> = sounds.iter().map(|s| s.title.clone().into()).collect();
+        let query = self.ui.get_library_query().trim().to_lowercase();
+        let items: Vec<crate::LibraryItem> = self
+            .repo
+            .list_sounds()?
+            .into_iter()
+            .filter(|s| query.is_empty() || s.title.to_lowercase().contains(&query))
+            .map(|s| crate::LibraryItem {
+                id: s.id as i32,
+                title: s.title.into(),
+                duration: s
+                    .duration_ms
+                    .filter(|ms| *ms > 0)
+                    .map(|ms| format_mm_ss(ms as u64))
+                    .unwrap_or_default()
+                    .into(),
+            })
+            .collect();
         self.ui
-            .set_library_titles(ModelRc::new(VecModel::from(titles)));
+            .set_library_items(ModelRc::new(VecModel::from(items)));
         Ok(())
     }
 
@@ -1249,44 +1232,59 @@ impl Application {
             .pipeline
             .import_file(&path, &title, None, None, "import")?;
         sound.id = self.repo.insert_sound(&sound)?;
+        // Import depuis l'éditeur de touche : le nouveau son est choisi directement.
+        if self.ui.get_show_slot_editor() {
+            self.ui.set_library_query("".into());
+            self.sync_slot_editor_sound(Some(sound.id))?;
+        }
         self.refresh_library()?;
-        self.set_status(SharedString::from(format!("Ajouté: {}", sound.title)));
+        self.set_status(SharedString::from(crate::i18n::tr(
+            &format!("Added: {}", sound.title),
+            &format!("Ajouté : {}", sound.title),
+        )));
         Ok(())
     }
 
-    fn library_delete(&self) -> Result<()> {
-        let idx = self.ui.get_library_selected();
-        if idx < 0 {
-            return Ok(());
-        }
-        let sounds = self.repo.list_sounds()?;
-        let Some(sound) = sounds.get(idx as usize) else {
-            return Ok(());
-        };
+    fn library_delete(&self, id: i64) -> Result<()> {
+        let sound = self.repo.get_sound(id)?;
         let n = self.repo.count_slots_using_sound(sound.id)?;
         if n > 0 {
-            self.set_status(SharedString::from(format!(
-                "Son utilisé par {n} bouton(s) — suppression annulée"
-            )));
+            self.show_error(crate::i18n::tr(
+                &format!("« {} » is used by {n} key(s): change those keys first.", sound.title),
+                &format!("« {} » est utilisé par {n} touche(s) : modifiez-les d'abord.", sound.title),
+            ));
             return Ok(());
         }
         self.repo.delete_sound(sound.id)?;
         let path = self.paths.sounds.join(&sound.file_path);
         let _ = std::fs::remove_file(path);
         self.refresh_library()?;
+        self.set_status(SharedString::from(crate::i18n::tr(
+            &format!("Deleted: {}", sound.title),
+            &format!("Supprimé : {}", sound.title),
+        )));
         Ok(())
     }
 
-    fn library_preview(&self) -> Result<()> {
-        let idx = self.ui.get_library_selected();
-        if idx < 0 {
-            return Ok(());
-        }
-        let sounds = self.repo.list_sounds()?;
-        let Some(sound) = sounds.get(idx as usize) else {
-            return Ok(());
-        };
-        self.play_sound(sound, 1.0, &sound.title)
+    fn library_play(&self, id: i64) -> Result<()> {
+        let sound = self.repo.get_sound(id)?;
+        self.play_sound(&sound, 1.0, &sound.title)
+    }
+
+    /// Ouvre la découpe sur ce son ; l'extrait est enregistré comme un nouveau son.
+    fn library_trim(&self, id: i64) -> Result<()> {
+        let sound = self.repo.get_sound(id)?;
+        let path = self.paths.sounds.join(&sound.file_path);
+        self.prepare_clip_editor();
+        self.ui
+            .set_clip_source_path(path.display().to_string().into());
+        self.ui.set_clip_title(SharedString::from(crate::i18n::tr(
+            &format!("{} (extract)", sound.title),
+            &format!("{} (extrait)", sound.title),
+        )));
+        self.load_clip_source(&path)?;
+        self.open_utility_modal(UtilityModal::ClipEditor);
+        Ok(())
     }
 
     fn slot_editor_save(&self) -> Result<()> {
@@ -2272,46 +2270,11 @@ impl Application {
         }
     }
 
-    fn slot_editor_modal_height(ui: &AppWindow) -> u32 {
-        let kind = ui.get_slot_editor_kind();
-        let appearance = ui.get_slot_editor_appearance();
-        let alarm_mode = ui.get_slot_editor_alarm_mode();
-
-        let mut h = 270u32;
-        match kind.as_str() {
-            "empty" => h += 40,
-            "folder" => h += 32,
-            _ => {}
-        }
-        if kind.as_str() != "empty" {
-            h += if appearance.as_str() == "image" { 330 } else { 120 };
-            match kind.as_str() {
-                "sound" => h += 150,
-                "script" => h += 200,
-                "alarm" => {
-                    h += if alarm_mode.as_str() == "clock" {
-                        310
-                    } else {
-                        400
-                    };
-                }
-                _ => {}
-            }
-        }
-        h += 24;
-        h.clamp(SLOT_EDITOR_MODAL_H_MIN, SLOT_EDITOR_MODAL_H_MAX)
-    }
-
-    fn resize_slot_editor_if_open(&self) {
-        if self.ui.get_show_slot_editor() {
-            let h = Self::slot_editor_modal_height(&self.ui);
-            self.resize_window_for_overlay(SLOT_EDITOR_MODAL_W, h);
-        }
-    }
-
+    /// L'éditeur a une taille fixe (contenu qui défile) : la fenêtre ne saute plus selon le type.
     fn open_slot_editor(&self) {
-        let h = Self::slot_editor_modal_height(&self.ui);
-        self.resize_window_for_overlay(SLOT_EDITOR_MODAL_W, h);
+        self.resize_window_for_overlay(PANEL_W, PANEL_H);
+        self.ui.set_library_query("".into());
+        self.report(self.refresh_library());
         self.ui.set_show_slot_editor(true);
     }
 
@@ -2323,8 +2286,6 @@ impl Application {
         self.ui.set_show_library(false);
         *self.image_library_pick_mode.borrow_mut() = false;
         self.ui.set_image_library_pick_mode(false);
-        *self.library_pick_mode.borrow_mut() = false;
-        self.ui.set_library_pick_mode(false);
         *self.slot_editor_selected_sound_id.borrow_mut() = None;
         self.ui.set_slot_editor_sound_title("".into());
         self.modal_back_stack.borrow_mut().clear();
@@ -2353,6 +2314,8 @@ impl Application {
 
     fn sync_slot_editor_sound(&self, sound_id: Option<i64>) -> Result<()> {
         *self.slot_editor_selected_sound_id.borrow_mut() = sound_id;
+        self.ui
+            .set_slot_editor_sound_id(sound_id.map(|id| id as i32).unwrap_or(-1));
         if let Some(id) = sound_id {
             let sound = self.repo.get_sound(id)?;
             self.ui
@@ -2360,52 +2323,6 @@ impl Application {
         } else {
             self.ui.set_slot_editor_sound_title("".into());
         }
-        Ok(())
-    }
-
-    fn open_sound_library_picker(&self) {
-        *self.library_pick_mode.borrow_mut() = true;
-        self.ui.set_library_pick_mode(true);
-        let current = *self.slot_editor_selected_sound_id.borrow();
-        let _ = self.refresh_library();
-        if let Ok(sounds) = self.repo.list_sounds() {
-            let sel = current
-                .and_then(|id| sounds.iter().position(|s| s.id == id))
-                .map(|i| i as i32)
-                .unwrap_or(-1);
-            self.ui.set_library_selected(sel);
-        } else {
-            self.ui.set_library_selected(-1);
-        }
-        self.ui.set_show_library(true);
-        self.ui.set_show_slot_editor(true);
-    }
-
-    fn library_choose(&self) -> Result<()> {
-        if !*self.library_pick_mode.borrow() {
-            return Ok(());
-        }
-        let idx = self.ui.get_library_selected();
-        if idx < 0 {
-            self.set_status(SharedString::from("Sélectionnez un son dans la liste"));
-            return Ok(());
-        }
-        let sound = self
-            .repo
-            .list_sounds()?
-            .get(idx as usize)
-            .cloned()
-            .context("son introuvable")?;
-        *self.slot_editor_selected_sound_id.borrow_mut() = Some(sound.id);
-        self.ui
-            .set_slot_editor_sound_title(SharedString::from(sound.title.as_str()));
-        self.ui.set_show_library(false);
-        *self.library_pick_mode.borrow_mut() = false;
-        self.ui.set_library_pick_mode(false);
-        self.ui.set_show_slot_editor(true);
-        self.set_status(SharedString::from(
-            "Son choisi — vérifiez puis cliquez Sauver",
-        ));
         Ok(())
     }
 

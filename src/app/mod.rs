@@ -195,6 +195,7 @@ pub fn run() -> Result<()> {
     app.refresh_grid()?;
     app.refresh_library()?;
     app.restore_window_size()?;
+    app.apply_second_output();
     app.apply_always_on_top_setting();
     app.apply_native_window_chrome();
     #[cfg(windows)]
@@ -1265,6 +1266,7 @@ impl Application {
         let pol = crate::db::AudioPolicy::from_setting(&policy);
         self.audio.lock().unwrap().set_policy(pol, max_ch);
         self.save_output_device_setting()?;
+        self.save_second_output_setting()?;
         self.apply_grid_settings()?;
         // Raccourcis globaux : enregistrés puis réappliqués (combinaison ou activation changée).
         self.repo.set_setting(
@@ -2873,10 +2875,74 @@ impl Application {
                 }
             };
         }
+        // Deuxième sortie : « Aucune » en premier, puis les mêmes sorties.
+        let second_saved = self.repo.get_setting("second_output_device").ok().flatten().unwrap_or_default();
+        let mut second_items: Vec<SharedString> =
+            vec![SharedString::from(crate::i18n::tr("None", "Aucune"))];
+        second_items.extend(devices.iter().map(|d| SharedString::from(d.as_str())));
+        let second_index = devices
+            .iter()
+            .position(|d| !second_saved.is_empty() && d == &second_saved)
+            .map(|i| i as i32 + 1)
+            .unwrap_or(0);
+        self.ui
+            .set_settings_second_outputs(ModelRc::new(VecModel::from(second_items)));
+        self.ui.set_settings_second_output_index(second_index);
+        self.ui.set_settings_second_volume(self.second_output_volume());
         *self.output_device_choices.borrow_mut() = devices;
         self.ui
             .set_settings_output_devices(ModelRc::new(VecModel::from(items)));
         self.ui.set_settings_output_device_index(index);
+    }
+
+    fn second_output_volume(&self) -> f32 {
+        self.repo
+            .get_setting("second_output_volume")
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0)
+    }
+
+    /// Ouvre (ou ferme) la deuxième sortie selon les réglages enregistrés.
+    fn apply_second_output(&self) {
+        let main = self.repo.get_setting("output_device").ok().flatten().unwrap_or_default();
+        let second = self.repo.get_setting("second_output_device").ok().flatten().unwrap_or_default();
+        let warning = self
+            .audio
+            .lock()
+            .ok()
+            .and_then(|mut a| a.set_second_output(&second, &main, self.second_output_volume()));
+        if let Some(w) = warning {
+            self.show_error(crate::i18n::tr(
+                &format!("Second output: {w}"),
+                &format!("Deuxième sortie : {w}"),
+            ));
+        }
+    }
+
+    /// Enregistre le choix de la deuxième sortie et son volume ; rouvre la sortie si elle a changé.
+    fn save_second_output_setting(&self) -> Result<()> {
+        let index = self.ui.get_settings_second_output_index();
+        let choices = self.output_device_choices.borrow().clone();
+        let name = if index <= 0 {
+            String::new()
+        } else {
+            choices.get(index as usize - 1).cloned().unwrap_or_default()
+        };
+        let vol = self.ui.get_settings_second_volume().clamp(0.0, 1.0);
+        if (vol - self.second_output_volume()).abs() > 0.001 {
+            self.repo.set_setting("second_output_volume", &vol.to_string())?;
+            if let Ok(mut a) = self.audio.lock() {
+                a.set_second_volume(vol);
+            }
+        }
+        let current = self.repo.get_setting("second_output_device")?.unwrap_or_default();
+        if current != name {
+            self.repo.set_setting("second_output_device", &name)?;
+            self.apply_second_output();
+        }
+        Ok(())
     }
 
     /// Applique la sortie choisie dans les réglages si elle a changé.
@@ -2907,6 +2973,8 @@ impl Application {
                 &format!("Sortie audio : {w}"),
             ));
         }
+        // La deuxième sortie est ignorée si elle devient identique à la principale.
+        self.apply_second_output();
         Ok(())
     }
 

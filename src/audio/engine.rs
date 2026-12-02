@@ -14,6 +14,17 @@ struct PlayingSink {
     /// Touche qui a lancé ce son (`page:ligne:colonne`), pour gérer le rappui.
     tag: Option<String>,
     sink: Sink,
+    /// Copie du son sur la deuxième sortie (si elle est activée).
+    mirror: Option<Sink>,
+}
+
+impl PlayingSink {
+    fn stop(&self) {
+        self.sink.stop();
+        if let Some(m) = &self.mirror {
+            m.stop();
+        }
+    }
 }
 
 /// Que faire quand on rappuie sur une touche Son pendant que son son joue.
@@ -104,9 +115,18 @@ fn plan_playback(
     Some(stop)
 }
 
+/// Deuxième sortie (« écoute ») : les sons y sont joués en même temps, avec leur propre volume.
+/// Usage typique : sortie principale = câble virtuel (Discord, OBS), deuxième = ton casque.
+struct SecondOutput {
+    _stream: OutputStream,
+    handle: OutputStreamHandle,
+    volume: f32,
+}
+
 pub struct AudioEngine {
     _stream: OutputStream,
     handle: OutputStreamHandle,
+    second: Option<SecondOutput>,
     sinks: Mutex<Vec<PlayingSink>>,
     policy: AudioPolicy,
     max_channels: u32,
@@ -169,6 +189,7 @@ impl AudioEngine {
             Self {
                 _stream: stream,
                 handle,
+                second: None,
                 sinks: Mutex::new(Vec::new()),
                 policy,
                 max_channels,
@@ -188,13 +209,63 @@ impl AudioEngine {
         Ok(warning)
     }
 
+    /// Deuxième sortie : `name` vide = aucune. Ignorée si c'est la même que la principale.
+    /// Renvoie un avertissement si la sortie est introuvable ou ne s'ouvre pas.
+    pub fn set_second_output(&mut self, name: &str, main_name: &str, volume: f32) -> Option<String> {
+        self.stop_all();
+        self.second = None;
+        let name = name.trim();
+        if name.is_empty() || name == main_name.trim() {
+            return None;
+        }
+        use rodio::cpal::traits::{DeviceTrait, HostTrait};
+        let device = rodio::cpal::default_host()
+            .output_devices()
+            .ok()
+            .and_then(|mut it| it.find(|d| d.name().map(|n| n == name).unwrap_or(false)));
+        let Some(device) = device else {
+            return Some(format!("« {name} » introuvable — deuxième sortie désactivée"));
+        };
+        match OutputStream::try_from_device(&device) {
+            Ok((stream, handle)) => {
+                self.second = Some(SecondOutput {
+                    _stream: stream,
+                    handle,
+                    volume: volume.clamp(0.0, 1.0),
+                });
+                None
+            }
+            Err(e) => Some(format!("« {name} » : {e} — deuxième sortie désactivée")),
+        }
+    }
+
+    pub fn has_second_output(&self) -> bool {
+        self.second.is_some()
+    }
+
+    /// Volume de la deuxième sortie (appliqué aussi aux sons en cours).
+    pub fn set_second_volume(&mut self, v: f32) {
+        if let Some(second) = self.second.as_mut() {
+            second.volume = v.clamp(0.0, 1.0);
+        }
+        self.apply_volumes();
+    }
+
     /// Change le volume global et l'applique aussi aux sons en cours (coupure immédiate).
     pub fn set_global_volume(&mut self, v: f32) {
         self.global_volume = v.clamp(0.0, 1.0);
+        self.apply_volumes();
+    }
+
+    fn apply_volumes(&self) {
         let g = self.global_volume;
+        let second = self.second.as_ref().map(|s| s.volume).unwrap_or(1.0);
         if let Ok(sinks) = self.sinks.lock() {
             for s in sinks.iter() {
                 s.sink.set_volume((g * s.base_volume).clamp(0.0, 2.0));
+                if let Some(m) = &s.mirror {
+                    m.set_volume((g * s.base_volume * second).clamp(0.0, 2.0));
+                }
             }
         }
     }
@@ -221,7 +292,7 @@ impl AudioEngine {
     pub fn stop_all(&self) {
         let mut sinks = self.sinks.lock().unwrap();
         for s in sinks.drain(..) {
-            s.sink.stop();
+            s.stop();
         }
     }
 
@@ -258,7 +329,7 @@ impl AudioEngine {
             let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
             if plan_playback(&tags, tag, repeat, &self.policy, self.max_channels).is_none() {
                 for s in sinks.iter().filter(|s| s.tag.as_deref() == tag) {
-                    s.sink.stop();
+                    s.stop();
                 }
                 Self::prune_finished(&mut sinks);
                 return Ok(PlayOutcome::Stopped);
@@ -285,16 +356,35 @@ impl AudioEngine {
             let keep = !stop[i];
             i += 1;
             if !keep {
-                s.sink.stop();
+                s.stop();
             }
             keep
         });
 
+        // Deuxième sortie : même fichier décodé une seconde fois, lancé au même moment.
+        let mirror = match &self.second {
+            Some(second) => {
+                let file = File::open(&path).with_context(|| format!("open sound {}", path.display()))?;
+                let src = Decoder::new(BufReader::new(file)).context("decode audio")?;
+                let m = Sink::try_new(&second.handle).context("create sink (2e sortie)")?;
+                m.set_volume((vol * second.volume).clamp(0.0, 2.0));
+                m.pause();
+                m.append(src);
+                Some(m)
+            }
+            None => None,
+        };
         let sink = Sink::try_new(&self.handle).context("create sink")?;
         sink.set_volume(vol);
+        sink.pause();
         sink.append(source);
+        sink.play();
+        if let Some(m) = &mirror {
+            m.play();
+        }
         sinks.push(PlayingSink {
             sink,
+            mirror,
             base_volume,
             tag: tag.map(str::to_string),
         });
@@ -314,7 +404,7 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.handle).context("create clip preview sink")?;
         sink.set_volume(self.global_volume);
         sink.append(clipped);
-        self.sinks.lock().unwrap().push(PlayingSink { sink, base_volume: 1.0, tag: None });
+        self.sinks.lock().unwrap().push(PlayingSink { sink, mirror: None, base_volume: 1.0, tag: None });
         Ok(())
     }
 }

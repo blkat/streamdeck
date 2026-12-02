@@ -762,3 +762,12 @@ msgstr "{} raccourci(s) déjà utilisé(s) par une autre app : essayez une autre
 
 msgid "Ctrl+Alt = AltGr on a French keyboard (€, @, #…): avoid it if you type those characters."
 msgstr "Ctrl+Alt = AltGr sur un clavier français (€, @, #…) : à éviter si vous tapez ces caractères."
+
+msgid "Also play on"
+msgstr "Jouer aussi sur"
+
+msgid "Hear the sounds yourself while sending them to Discord: main output = virtual cable, here = your headphones."
+msgstr "Entendez les sons tout en les envoyant dans Discord : sortie principale = câble virtuel, ici = votre casque."
+
+msgid "Volume on this output"
+msgstr "Volume sur cette sortie"

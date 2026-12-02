@@ -121,6 +121,9 @@ export component AppWindow inherits Window {
     // Sorties de diffusion ; index 0 = défaut système.
     in-out property <[string]> settings-output-devices: [];
     in-out property <int> settings-output-device-index: 0;
+    in-out property <[string]> settings-second-outputs: [];
+    in-out property <int> settings-second-output-index: 0;
+    in-out property <float> settings-second-volume: 1;
     // Bandeau de message (info / erreur), superposé : ne décale pas la mise en page.
     in-out property <string> toast-text: "";
     in-out property <bool> toast-error: false;
@@ -495,6 +498,9 @@ export component AppWindow inherits Window {
         section <=> root.settings-section;
         output-devices: root.settings-output-devices;
         output-device-index <=> root.settings-output-device-index;
+        second-outputs: root.settings-second-outputs;
+        second-output-index <=> root.settings-second-output-index;
+        second-volume <=> root.settings-second-volume;
         policy <=> root.settings-policy;
         max-channels <=> root.settings-max-channels;
         lufs <=> root.settings-lufs;

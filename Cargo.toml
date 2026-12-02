@@ -21,6 +21,8 @@ thiserror = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 image = "0.25"
+# Rendu des images SVG (même version que celle utilisée par Slint)
+resvg = "0.47"
 cpal = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "6"
@@ -37,6 +39,10 @@ raw-window-handle = "0.6"
 
 [build-dependencies]
 slint-build = "1.9"
+
+# Icône et infos de version intégrées au .exe (Explorateur, raccourcis)
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [dev-dependencies]
 tempfile = "3"

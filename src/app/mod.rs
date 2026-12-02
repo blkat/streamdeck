@@ -851,24 +851,33 @@ impl Application {
         Ok(())
     }
 
-    fn image_library_add_url(&self, url: &str) -> Result<()> {
-        let custom_name = self.ui.get_image_library_name().to_string();
-        let name = import_slot_image_from_url(
-            &self.paths,
-            url,
-            if custom_name.trim().is_empty() {
-                None
-            } else {
-                Some(custom_name.trim())
+    /// Télécharge l'image en arrière-plan (la fenêtre ne se fige pas pendant le téléchargement).
+    fn image_library_add_url(self: &Rc<Self>, url: &str) -> Result<()> {
+        let custom_name = self.ui.get_image_library_name().trim().to_string();
+        let paths = self.paths.clone();
+        let url = url.to_string();
+        self.set_status(SharedString::from(crate::i18n::tr("Downloading the image…", "Téléchargement de l'image…")));
+        self.run_in_background(
+            move || {
+                import_slot_image_from_url(
+                    &paths,
+                    &url,
+                    if custom_name.is_empty() { None } else { Some(custom_name.as_str()) },
+                )
             },
-        )?;
-        self.ui.set_image_library_url("".into());
-        self.ui.set_image_library_name("".into());
-        self.refresh_image_library()?;
-        self.set_status(SharedString::from(format!(
-            "Image téléchargée : {}",
-            image_library_label(&name)
-        )));
+            |app, res| match res {
+                Ok(name) => {
+                    app.ui.set_image_library_url("".into());
+                    app.ui.set_image_library_name("".into());
+                    app.report(app.refresh_image_library());
+                    app.set_status(SharedString::from(crate::i18n::tr(
+                        &format!("Image added: {}", image_library_label(&name)),
+                        &format!("Image ajoutée : {}", image_library_label(&name)),
+                    )));
+                }
+                Err(e) => app.show_error(format!("{e:#}")),
+            },
+        );
         Ok(())
     }
 
@@ -2429,14 +2438,30 @@ impl Application {
         Ok(())
     }
 
-    fn import_slot_image_from_url_field(&self, url: &str) -> Result<()> {
-        let name = import_slot_image_from_url(&self.paths, url, None)?;
-        *self.slot_editor_custom_image.borrow_mut() = Some(name);
-        self.ui.set_slot_editor_appearance("image".into());
-        self.sync_slot_editor_photo_preview();
-        self.set_status(SharedString::from(
-            "Image telechargee — cliquez Sauver pour l appliquer sur la touche",
-        ));
+    fn import_slot_image_from_url_field(self: &Rc<Self>, url: &str) -> Result<()> {
+        let paths = self.paths.clone();
+        let url = url.to_string();
+        self.set_status(SharedString::from(crate::i18n::tr("Downloading the image…", "Téléchargement de l'image…")));
+        self.run_in_background(
+            move || import_slot_image_from_url(&paths, &url, None),
+            |app, res| match res {
+                Ok(name) => {
+                    // L'éditeur a pu être fermé pendant le téléchargement.
+                    if !app.ui.get_show_slot_editor() {
+                        return;
+                    }
+                    *app.slot_editor_custom_image.borrow_mut() = Some(name);
+                    app.ui.set_slot_editor_appearance("image".into());
+                    app.ui.set_slot_editor_image_url("".into());
+                    app.sync_slot_editor_photo_preview();
+                    app.set_status(SharedString::from(crate::i18n::tr(
+                        "Image downloaded — click Save to apply it to the key",
+                        "Image téléchargée — cliquez Sauver pour l'appliquer à la touche",
+                    )));
+                }
+                Err(e) => app.show_error(format!("{e:#}")),
+            },
+        );
         Ok(())
     }
 

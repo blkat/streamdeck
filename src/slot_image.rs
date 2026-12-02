@@ -6,8 +6,11 @@ use slint::Image;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
-/// Taille cible (px) — affichage 72×72, marge pour écrans nets.
-pub const SLOT_IMAGE_PX: u32 = 144;
+/// Taille cible (px) — touches de 72 px et aperçu de 96 px, nets jusqu'à un écran à 250 %.
+pub const SLOT_IMAGE_PX: u32 = 256;
+
+/// Taille maximale téléchargée (une photo d'appareil fait souvent 10 à 20 Mo).
+const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
 
 pub fn is_image_appearance(appearance: &str) -> bool {
     appearance == "image"
@@ -36,8 +39,14 @@ pub fn import_slot_image_from_file(paths: &AppPaths, source: &Path) -> Result<St
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp") {
-        bail!("Format non supporté — utilisez PNG, JPG, GIF ou WebP");
+    if !matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg") {
+        bail!(
+            "{}",
+            crate::i18n::tr(
+                "Unsupported format — use PNG, JPG, GIF, WebP or SVG.",
+                "Format non pris en charge — utilisez PNG, JPG, GIF, WebP ou SVG.",
+            )
+        );
     }
     let bytes = std::fs::read(source).with_context(|| format!("lecture {}", source.display()))?;
     let stem = source
@@ -79,10 +88,16 @@ pub fn import_slot_image_from_url(
 ) -> Result<String> {
     let url = normalize_image_url(url);
     if url.is_empty() {
-        bail!("URL vide");
+        bail!("{}", crate::i18n::tr("Paste an image link first.", "Collez d'abord un lien d'image."));
     }
     if !url.starts_with("http://") && !url.starts_with("https://") {
-        bail!("URL invalide — doit commencer par http:// ou https://");
+        bail!(
+            "{}",
+            crate::i18n::tr(
+                "This isn't a web link (it must start with http:// or https://). For a file on your PC, use « File ».",
+                "Ce n'est pas un lien web (il doit commencer par http:// ou https://). Pour un fichier du PC, utilisez « Fichier ».",
+            )
+        );
     }
     let url = adjust_image_url_for_download(&url);
     let bytes = download_image_bytes(&url)?;
@@ -103,28 +118,94 @@ fn download_image_bytes(url: &str) -> Result<Vec<u8>> {
     if lower.contains("unsplash.com") {
         req = req.set("Referer", "https://unsplash.com/");
     }
-    let response = req
-        .call()
-        .map_err(|e| anyhow::anyhow!("téléchargement: {e}"))?;
-    let status = response.status();
-    if !(200..300).contains(&status) {
-        bail!("HTTP {status}");
-    }
+    let response = req.call().map_err(|e| match e {
+        ureq::Error::Status(404 | 410, _) => anyhow::anyhow!(
+            "{}",
+            crate::i18n::tr(
+                "No image at this address (error 404). Check the link.",
+                "Aucune image à cette adresse (erreur 404). Vérifiez le lien.",
+            )
+        ),
+        ureq::Error::Status(401 | 403, _) => anyhow::anyhow!(
+            "{}",
+            crate::i18n::tr(
+                "This site refuses the download (error 403). Save the image on your PC, then use « File ».",
+                "Ce site refuse le téléchargement (erreur 403). Enregistrez l'image sur votre PC puis utilisez « Fichier ».",
+            )
+        ),
+        ureq::Error::Status(code, _) => anyhow::anyhow!(
+            "{}",
+            crate::i18n::tr(
+                &format!("The site answered with error {code}."),
+                &format!("Le site a répondu par une erreur {code}."),
+            )
+        ),
+        ureq::Error::Transport(t) => anyhow::anyhow!(
+            "{} ({t})",
+            crate::i18n::tr(
+                "Can't reach the site — check your connection and the link.",
+                "Impossible de joindre le site — vérifiez votre connexion et le lien.",
+            )
+        ),
+    })?;
+    // Lecture plafonnée : on ne charge jamais plus que la limite en mémoire.
     let mut bytes = Vec::new();
-    std::io::copy(&mut response.into_reader(), &mut bytes).context("lecture réponse HTTP")?;
+    std::io::copy(
+        &mut std::io::Read::take(response.into_reader(), MAX_IMAGE_BYTES + 1),
+        &mut bytes,
+    )
+    .context("lecture réponse HTTP")?;
     if bytes.is_empty() {
-        bail!("Réponse vide");
+        bail!("{}", crate::i18n::tr("The site sent an empty file.", "Le site a renvoyé un fichier vide."));
     }
-    if bytes.len() > 8 * 1024 * 1024 {
-        bail!("Image trop volumineuse (max 8 Mo)");
-    }
-    if looks_like_html(&bytes) {
+    if bytes.len() as u64 > MAX_IMAGE_BYTES {
         bail!(
-            "L'URL renvoie une page web, pas un fichier image. \
-             Utilisez le lien direct (clic droit sur l'image → « Copier l'adresse de l'image »)"
+            "{}",
+            crate::i18n::tr("Image too large (max 30 MB).", "Image trop volumineuse (30 Mo max.).")
+        );
+    }
+    if !looks_like_svg(&bytes) && looks_like_html(&bytes) {
+        bail!(
+            "{}",
+            crate::i18n::tr(
+                "This link opens a web page, not an image. Right-click the image → « Copy image address » and paste that link.",
+                "Ce lien ouvre une page web, pas une image. Clic droit sur l'image → « Copier l'adresse de l'image », puis collez ce lien.",
+            )
         );
     }
     Ok(bytes)
+}
+
+fn looks_like_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+    let t = text.trim_start_matches('\u{feff}').trim_start();
+    t.starts_with("<svg") || ((t.starts_with("<?xml") || t.starts_with("<!doctype svg")) && text.contains("<svg"))
+}
+
+/// Rend un SVG dans un carré transparent, sans le rogner (logos, icônes).
+fn render_svg(bytes: &[u8], size: u32) -> Result<image::DynamicImage> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(bytes, &usvg::Options::default())
+        .context("SVG illisible")?;
+    let svg = tree.size();
+    let scale = (size as f32 / svg.width()).min(size as f32 / svg.height());
+    let mut pixmap = tiny_skia::Pixmap::new(size, size).context("pixmap SVG")?;
+    let dx = (size as f32 - svg.width() * scale) / 2.0;
+    let dy = (size as f32 - svg.height() * scale) / 2.0;
+    let transform = tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, dx, dy);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    // tiny-skia stocke des couleurs prémultipliées par l'alpha.
+    let rgba: Vec<u8> = pixmap
+        .pixels()
+        .iter()
+        .flat_map(|p| {
+            let c = p.demultiply();
+            [c.red(), c.green(), c.blue(), c.alpha()]
+        })
+        .collect();
+    let buf = image::RgbaImage::from_raw(size, size, rgba).context("image SVG")?;
+    Ok(image::DynamicImage::ImageRgba8(buf))
 }
 
 fn looks_like_html(bytes: &[u8]) -> bool {
@@ -148,10 +229,38 @@ fn save_slot_image_bytes(
     bytes: &[u8],
     preferred_stem: Option<&str>,
 ) -> Result<String> {
-    let img = image::load_from_memory(bytes).with_context(|| {
-        "décodage image impossible — vérifiez que l'URL pointe vers un PNG, JPG, GIF ou WebP"
-    })?;
-    let resized = img.resize_to_fill(SLOT_IMAGE_PX, SLOT_IMAGE_PX, FilterType::Triangle);
+    let resized = if looks_like_svg(bytes) {
+        render_svg(bytes, SLOT_IMAGE_PX)?
+    } else {
+        if let Ok(ImageFormat::Avif) = image::guess_format(bytes) {
+            bail!(
+                "{}",
+                crate::i18n::tr(
+                    "AVIF images aren't supported. Save the image as PNG or JPG, then use « File ».",
+                    "Les images AVIF ne sont pas prises en charge. Enregistrez-la en PNG ou JPG puis utilisez « Fichier ».",
+                )
+            );
+        }
+        let img = image::load_from_memory(bytes).map_err(|_| {
+            anyhow::anyhow!(
+                "{}",
+                crate::i18n::tr(
+                    "This file isn't a readable image (use PNG, JPG, GIF, WebP or SVG).",
+                    "Ce fichier n'est pas une image lisible (utilisez PNG, JPG, GIF, WebP ou SVG).",
+                )
+            )
+        })?;
+        // Recadrage centré en carré (la touche est carrée), puis réduction rapide
+        // avant le filtre fin : une photo de 20 Mpx se traite en une fraction de seconde.
+        let side = img.width().min(img.height());
+        let square = img.crop_imm((img.width() - side) / 2, (img.height() - side) / 2, side, side);
+        let square = if side > SLOT_IMAGE_PX * 4 {
+            square.thumbnail(SLOT_IMAGE_PX * 4, SLOT_IMAGE_PX * 4)
+        } else {
+            square
+        };
+        square.resize_exact(SLOT_IMAGE_PX, SLOT_IMAGE_PX, FilterType::Lanczos3)
+    };
     let name = unique_image_filename(paths, preferred_stem);
     let out = paths.image_file(&name);
     resized
@@ -179,7 +288,8 @@ fn sanitize_image_stem(name: &str) -> String {
 
 fn stem_from_url(url: &str) -> Option<String> {
     let path = url.split('?').next()?.split('#').next()?;
-    let file = path.rsplit('/').next()?;
+    let file = percent_decode(path.rsplit('/').next()?);
+    let file = file.as_str();
     let stem = file.rsplit_once('.').map(|(s, _)| s).unwrap_or(file);
     let clean = sanitize_image_stem(stem);
     if clean == "image" && stem.is_empty() {
@@ -187,6 +297,26 @@ fn stem_from_url(url: &str) -> Option<String> {
     } else {
         Some(clean)
     }
+}
+
+/// Décode les %XX d'un segment d'URL (« Rotating_earth_%28large%29 » → « Rotating_earth_(large) »).
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = |b: u8| (b as char).to_digit(16);
+            if let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2])) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn unique_image_filename(paths: &AppPaths, preferred_stem: Option<&str>) -> String {
@@ -262,6 +392,38 @@ mod tests {
     #[test]
     fn sanitize_stem() {
         assert_eq!(sanitize_image_stem("  Mon Image!  "), "Mon Image");
+    }
+
+    #[test]
+    fn url_stem_is_percent_decoded() {
+        assert_eq!(
+            stem_from_url("https://x.org/a/Rotating_earth_%28large%29.gif?x=1").as_deref(),
+            Some("Rotating_earth_large")
+        );
+        assert_eq!(percent_decode("caf%C3%A9"), "café");
+        assert_eq!(percent_decode("100%"), "100%");
+    }
+
+    #[test]
+    fn svg_is_detected_and_rendered_square_with_transparency() {
+        let svg = br##"<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect width="200" height="100" fill="#ff0000"/></svg>"##;
+        assert!(looks_like_svg(svg));
+        assert!(!looks_like_svg(b"<!DOCTYPE html><html></html>"));
+        let img = render_svg(svg, 64).unwrap().to_rgba8();
+        assert_eq!((img.width(), img.height()), (64, 64));
+        // Rectangle 2:1 centré sans rognage : bandes transparentes en haut et en bas.
+        assert_eq!(img.get_pixel(32, 2)[3], 0);
+        assert_eq!(img.get_pixel(32, 32).0, [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn svg_file_is_saved_as_png() {
+        let paths = test_paths();
+        let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="5" fill="#00f"/></svg>"##;
+        let name = save_slot_image_bytes(&paths, svg, Some("rond")).unwrap();
+        assert_eq!(name, "rond.png");
+        let img = image::open(paths.image_file(&name)).unwrap();
+        assert_eq!((img.width(), img.height()), (SLOT_IMAGE_PX, SLOT_IMAGE_PX));
     }
 
     #[test]

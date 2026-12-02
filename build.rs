@@ -8,4 +8,20 @@ fn main() {
         .with_default_translation_context(slint_build::DefaultTranslationContext::None);
     slint_build::compile_with_config("ui/app-window.slint", config)
         .expect("Slint UI compilation failed");
+
+    // Icône du .exe (vue dans l'Explorateur, les raccourcis et l'installeur).
+    // L'icône de la fenêtre / barre des tâches est définie dans app-window.slint.
+    #[cfg(windows)]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rerun-if-changed=ui/icons/app.ico");
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon("ui/icons/app.ico")
+            .set("ProductName", "Streamdeck")
+            .set("FileDescription", "Streamdeck")
+            .set("CompanyName", "Streamdeck");
+        if let Err(e) = res.compile() {
+            // Sans le SDK Windows (rc.exe), on compile quand même, juste sans icône de fichier.
+            println!("cargo:warning=icône du .exe non intégrée : {e}");
+        }
+    }
 }

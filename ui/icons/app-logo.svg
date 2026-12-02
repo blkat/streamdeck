@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- Logo Streamdeck : tuile bleue, 4 touches, une touche « lecture ». Lisible de 16 à 256 px. -->
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#3a7be0"/>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="4"/>
+  <!-- Touche active : blanche avec le symbole lecture -->
+  <rect x="46" y="46" width="76" height="76" rx="18" fill="#ffffff"/>
+  <path d="M72 64 L72 104 L106 84 Z" fill="#3a7be0" stroke="#3a7be0" stroke-width="6" stroke-linejoin="round"/>
+  <!-- Autres touches -->
+  <rect x="134" y="46" width="76" height="76" rx="18" fill="#ffffff" fill-opacity="0.38"/>
+  <rect x="46" y="134" width="76" height="76" rx="18" fill="#ffffff" fill-opacity="0.38"/>
+  <rect x="134" y="134" width="76" height="76" rx="18" fill="#ffffff" fill-opacity="0.38"/>
+</svg>

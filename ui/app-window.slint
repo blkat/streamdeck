@@ -51,6 +51,10 @@ export component AppWindow inherits Window {
     in-out property <image> image-library-thumb;
     in-out property <bool> show-settings: false;
     in-out property <string> settings-section: "audio";
+    in-out property <bool> settings-global-hotkeys: true;
+    in-out property <string> settings-global-modifiers: "ctrl_alt_shift";
+    in-out property <string> global-modifiers-label: "Ctrl+Alt+Maj";
+    in-out property <int> settings-global-hotkey-failures: 0;
     in-out property <int> settings-grid-rows: 3;
     in-out property <int> settings-grid-cols: 5;
     in-out property <bool> settings-show-home: true;
@@ -500,6 +504,10 @@ export component AppWindow inherits Window {
         show-home <=> root.settings-show-home;
         show-back <=> root.settings-show-back;
         grid-shortcuts <=> root.settings-grid-shortcuts-enabled;
+        global-hotkeys <=> root.settings-global-hotkeys;
+        global-modifiers <=> root.settings-global-modifiers;
+        global-modifiers-label: root.global-modifiers-label;
+        global-hotkey-failures: root.settings-global-hotkey-failures;
         show-letters <=> root.settings-show-shortcut-labels;
         always-on-top <=> root.settings-always-on-top;
         language <=> root.settings-language;

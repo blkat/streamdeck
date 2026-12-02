@@ -14,6 +14,7 @@ pub mod icons;
 pub mod slot_image;
 pub mod alarm;
 pub mod shortcuts;
+pub mod global_hotkeys;
 
 slint::include_modules!();
 

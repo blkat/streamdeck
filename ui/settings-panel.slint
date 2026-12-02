@@ -21,6 +21,10 @@ export component SettingsPanel inherits Rectangle {
     in-out property <bool> show-home: true;
     in-out property <bool> show-back: true;
     in-out property <bool> grid-shortcuts: true;
+    in-out property <bool> global-hotkeys: true;
+    in-out property <string> global-modifiers: "ctrl_alt_shift";
+    in property <string> global-modifiers-label: "Ctrl+Alt+Maj";
+    in property <int> global-hotkey-failures: 0;
     in-out property <bool> show-letters: true;
     in-out property <bool> always-on-top: false;
     in-out property <string> language: "en";
@@ -358,11 +362,33 @@ export component SettingsPanel inherits Rectangle {
                     // ===== Raccourcis =====
                     if root.section == "shortcuts": VerticalLayout {
                         SettingRow {
-                            label: @tr("Keyboard shortcuts");
-                            hint: @tr("Press a letter to trigger the matching key. Default layout: A Z E R T / Q S D F G / W X C V B.");
+                            label: @tr("Shortcuts in the app");
+                            hint: @tr("When the deck window is active, press a letter to trigger the matching key (A Z E R T / Q S D F G / W X C V B…).");
                             Switch {
                                 checked <=> root.grid-shortcuts;
                                 toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Shortcuts everywhere");
+                            hint: @tr("Trigger the keys even when you are in a game, a call or another app: {} + the key's letter. {} + Space stops all sounds.", root.global-modifiers-label, root.global-modifiers-label);
+                            Switch {
+                                checked <=> root.global-hotkeys;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        if root.global-hotkeys: SettingRow {
+                            label: @tr("Modifier keys");
+                            hint: root.global-hotkey-failures > 0
+                                ? @tr("{} shortcut(s) already used by another app: try another combination.", root.global-hotkey-failures)
+                                : @tr("Ctrl+Alt = AltGr on a French keyboard (€, @, #…): avoid it if you type those characters.");
+                            Segmented {
+                                options: ["Ctrl+Alt+Maj", "Ctrl+Maj", "Alt+Maj", "Ctrl+Alt"];
+                                index: root.global-modifiers == "ctrl_shift" ? 1 : root.global-modifiers == "alt_shift" ? 2 : root.global-modifiers == "ctrl_alt" ? 3 : 0;
+                                selected(i) => {
+                                    root.global-modifiers = i == 1 ? "ctrl_shift" : i == 2 ? "alt_shift" : i == 3 ? "ctrl_alt" : "ctrl_alt_shift";
+                                    root.changed();
+                                }
                             }
                         }
                         SettingRow {

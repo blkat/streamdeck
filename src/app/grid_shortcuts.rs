@@ -149,6 +149,97 @@ impl Application {
         true
     }
 
+    // ----- Raccourcis globaux (app en arrière-plan) -----
+
+    fn global_hotkeys_settings(&self) -> (bool, crate::global_hotkeys::Modifiers) {
+        let get = |k: &str| self.repo.get_setting(k).ok().flatten();
+        let enabled = get("global_hotkeys_enabled")
+            .map(|v| parse_bool_setting(&v))
+            .unwrap_or(true);
+        let mods = crate::global_hotkeys::Modifiers::from_setting(
+            &get("global_hotkeys_modifiers").unwrap_or_default(),
+        );
+        (enabled, mods)
+    }
+
+    /// Réenregistre les raccourcis globaux pour la page affichée :
+    /// <modificateurs> + lettre de chaque touche, et <modificateurs> + Espace = Stop tout.
+    pub fn refresh_global_hotkeys(&self) {
+        let Some(hk) = self.global_hotkeys.as_ref() else { return };
+        let (enabled, mods) = self.global_hotkeys_settings();
+        self.ui.set_settings_global_hotkeys(enabled);
+        self.ui.set_settings_global_modifiers(mods.as_setting().into());
+        self.ui.set_global_modifiers_label(mods.label().into());
+        if !enabled {
+            hk.set(mods, Vec::new());
+            return;
+        }
+        let page_id = self.nav.borrow().current();
+        let slots = self.repo.list_slots(page_id).unwrap_or_default();
+        let grid = crate::navigation::grid();
+        let mut bindings = Vec::new();
+        for row in 0..grid.rows {
+            for col in 0..grid.cols {
+                let slot = slots.iter().find(|s| s.row == row && s.col == col);
+                let code = crate::shortcuts::effective_key_code(slot, row, col);
+                if !code.is_empty() {
+                    bindings.push(crate::global_hotkeys::Binding {
+                        id: row * 100 + col + 1,
+                        key_code: code,
+                    });
+                }
+            }
+        }
+        bindings.push(crate::global_hotkeys::Binding {
+            id: crate::global_hotkeys::STOP_ALL_ID,
+            key_code: "Space".into(),
+        });
+        hk.set(mods, bindings);
+    }
+
+    /// Écoute les raccourcis globaux déclenchés (et les refus d'enregistrement).
+    pub fn start_global_hotkeys(self: &Rc<Self>) {
+        if self.global_hotkeys.is_none() {
+            return;
+        }
+        self.refresh_global_hotkeys();
+        let weak = Rc::downgrade(self);
+        let timer = slint::Timer::default();
+        timer.start(
+            slint::TimerMode::Repeated,
+            std::time::Duration::from_millis(30),
+            move || {
+                let Some(app) = weak.upgrade() else { return };
+                let Some(hk) = app.global_hotkeys.as_ref() else { return };
+                while let Ok(n) = hk.failures.try_recv() {
+                    app.ui.set_settings_global_hotkey_failures(n as i32);
+                }
+                let hits: Vec<i32> = hk.triggered.try_iter().collect();
+                for id in hits {
+                    app.on_global_hotkey(id);
+                }
+            },
+        );
+        *self.hotkey_poll.borrow_mut() = Some(timer);
+    }
+
+    fn on_global_hotkey(&self, id: i32) {
+        tracing::debug!("raccourci global reçu : {id}");
+        if id == crate::global_hotkeys::STOP_ALL_ID {
+            self.stop_audio();
+            return;
+        }
+        // Pas d'action pendant qu'on configure le deck (édition, réglages ouverts…).
+        if *self.edit_mode.borrow()
+            || self.ui.get_show_slot_editor()
+            || self.top_utility_modal().is_some()
+        {
+            return;
+        }
+        let (row, col) = ((id - 1) / 100, (id - 1) % 100);
+        self.report(self.handle_slot_click(row, col));
+    }
+
     fn grid_shortcuts_blocked(&self) -> bool {
         if *self.edit_mode.borrow() {
             return true;

@@ -741,3 +741,24 @@ msgstr "Transparence : {} %"
 
 msgid "Palette"
 msgstr "Palette"
+
+msgid "Shortcuts in the app"
+msgstr "Raccourcis dans l'app"
+
+msgid "When the deck window is active, press a letter to trigger the matching key (A Z E R T / Q S D F G / W X C V B…)."
+msgstr "Quand la fenêtre du deck est active, une lettre déclenche la touche correspondante (A Z E R T / Q S D F G / W X C V B…)."
+
+msgid "Shortcuts everywhere"
+msgstr "Raccourcis partout"
+
+msgid "Trigger the keys even when you are in a game, a call or another app: {} + the key's letter. {} + Space stops all sounds."
+msgstr "Déclenchez les touches même en jeu, en appel ou dans une autre app : {} + la lettre de la touche. {} + Espace arrête tous les sons."
+
+msgid "Modifier keys"
+msgstr "Touches de modification"
+
+msgid "{} shortcut(s) already used by another app: try another combination."
+msgstr "{} raccourci(s) déjà utilisé(s) par une autre app : essayez une autre combinaison."
+
+msgid "Ctrl+Alt = AltGr on a French keyboard (€, @, #…): avoid it if you type those characters."
+msgstr "Ctrl+Alt = AltGr sur un clavier français (€, @, #…) : à éviter si vous tapez ces caractères."

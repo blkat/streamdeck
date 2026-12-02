@@ -82,6 +82,9 @@ pub struct Application {
     playback_timer: Rc<Timer>,
     /// Volume à rétablir après une coupure.
     volume_before_mute: RefCell<f32>,
+    /// Raccourcis globaux (actifs même quand l'app est en arrière-plan).
+    global_hotkeys: Option<crate::global_hotkeys::GlobalHotkeys>,
+    hotkey_poll: RefCell<Option<Timer>>,
     /// Taille fenêtre avant ouverture d’un modal (réglages, éditeur de touche, etc.).
     window_size_before_overlay: RefCell<Option<(u32, u32)>>,
     alarm_tracker: RefCell<AlarmFireTracker>,
@@ -161,6 +164,8 @@ pub fn run() -> Result<()> {
         toast_timer: Timer::default(),
         playback_timer: Rc::new(Timer::default()),
         volume_before_mute: RefCell::new(global_vol),
+        global_hotkeys: crate::global_hotkeys::GlobalHotkeys::start(),
+        hotkey_poll: RefCell::new(None),
         window_size_before_overlay: RefCell::new(None),
         alarm_tracker: RefCell::new(AlarmFireTracker::new()),
         alarm_poll: RefCell::new(None),
@@ -186,6 +191,7 @@ pub fn run() -> Result<()> {
     app.init_pickers();
     app.refresh_alarm_presets_ui()?;
     app.start_alarm_poll();
+    app.start_global_hotkeys();
     app.refresh_grid()?;
     app.refresh_library()?;
     app.restore_window_size()?;
@@ -759,6 +765,8 @@ impl Application {
         self.ui
             .set_page_crumbs(ModelRc::new(VecModel::from(self.page_crumbs()?)));
         self.ui.set_can_go_back(!at_root);
+        // Les raccourcis globaux suivent la page affichée.
+        self.refresh_global_hotkeys();
         Ok(())
     }
 
@@ -1258,6 +1266,16 @@ impl Application {
         self.audio.lock().unwrap().set_policy(pol, max_ch);
         self.save_output_device_setting()?;
         self.apply_grid_settings()?;
+        // Raccourcis globaux : enregistrés puis réappliqués (combinaison ou activation changée).
+        self.repo.set_setting(
+            "global_hotkeys_enabled",
+            if self.ui.get_settings_global_hotkeys() { "1" } else { "0" },
+        )?;
+        self.repo.set_setting(
+            "global_hotkeys_modifiers",
+            crate::global_hotkeys::Modifiers::from_setting(&self.ui.get_settings_global_modifiers()).as_setting(),
+        )?;
+        self.refresh_global_hotkeys();
 
         if lang_changed {
             // Langue appliquée tout de suite : textes de l'interface + libellés construits en Rust.

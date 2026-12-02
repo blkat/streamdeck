@@ -34,7 +34,7 @@ winit = "0.30"
 
 [target.'cfg(windows)'.dependencies]
 wasapi = "0.19"
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading"] }
 raw-window-handle = "0.6"
 
 [build-dependencies]

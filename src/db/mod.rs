@@ -20,6 +20,7 @@ const MIGRATION_009: &str = include_str!("../../migrations/009_slot_shortcut.sql
 const MIGRATION_010: &str = include_str!("../../migrations/010_ui_language.sql");
 const MIGRATION_011: &str = include_str!("../../migrations/011_free_grid_size.sql");
 const MIGRATION_012: &str = include_str!("../../migrations/012_slot_repeat_mode.sql");
+const MIGRATION_013: &str = include_str!("../../migrations/013_slot_playback_options.sql");
 
 fn load_migration_001(paths: &AppPaths) -> Result<String> {
     let migration_path = paths.base.join("migrations").join("001_init.sql");
@@ -115,6 +116,14 @@ pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
         repo.mark_migration_applied(12)?;
     }
 
+    // Boucle et fondus par touche Son.
+    if !repo.is_migration_applied(13)? {
+        if !repo.slots_have_column("loop_playback")? {
+            repo.migrate(MIGRATION_013)?;
+        }
+        repo.mark_migration_applied(13)?;
+    }
+
     repo.ensure_root_page()?;
     Ok(repo)
 }
@@ -149,5 +158,82 @@ mod tests {
         let repo = init_database(&paths).unwrap();
         assert_eq!(repo.root_page_id().unwrap(), 1);
         init_database(&paths).unwrap();
+    }
+
+    fn test_repo() -> (tempfile::TempDir, DbRepository) {
+        let dir = tempdir().unwrap();
+        let base = dir.path().to_path_buf();
+        let paths = AppPaths {
+            base: base.clone(),
+            db: base.join("t.db"),
+            sounds: base.join("s"),
+            images: base.join("i"),
+            logs: base.join("l"),
+            temp: base.join("tmp"),
+        };
+        (dir, init_database(&paths).unwrap())
+    }
+
+    fn labelled(row: i32, col: i32, label: &str) -> Slot {
+        Slot {
+            page_id: 1,
+            row,
+            col,
+            kind: SlotKind::Script,
+            label: Some(label.into()),
+            image_path: None,
+            slot_appearance: "color".into(),
+            sound_id: None,
+            child_page_id: None,
+            slot_volume: 1.0,
+            color_hex: None,
+            script_command: None,
+            script_shell: None,
+            alarm_time: None,
+            alarm_mode: "clock".into(),
+            alarm_minutes: None,
+            alarm_armed: false,
+            alarm_armed_at_ms: None,
+            shortcut_key: None,
+            repeat_mode: None,
+            loop_playback: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+        }
+    }
+
+    #[test]
+    fn swap_moves_to_empty_cell_and_exchanges_keys() {
+        let (_d, repo) = test_repo();
+        repo.upsert_slot(&labelled(0, 0, "A")).unwrap();
+        repo.upsert_slot(&labelled(0, 1, "B")).unwrap();
+        // Vers une case vide : la touche se déplace.
+        repo.swap_slots(1, (0, 0), (2, 3)).unwrap();
+        let at = |r, c| {
+            repo.list_slots(1).unwrap().into_iter().find(|s| s.row == r && s.col == c).and_then(|s| s.label)
+        };
+        assert_eq!(at(0, 0), None);
+        assert_eq!(at(2, 3).as_deref(), Some("A"));
+        // Entre deux touches : elles s'échangent.
+        repo.swap_slots(1, (2, 3), (0, 1)).unwrap();
+        assert_eq!(at(0, 1).as_deref(), Some("A"));
+        assert_eq!(at(2, 3).as_deref(), Some("B"));
+    }
+
+    #[test]
+    fn profiles_are_root_pages_and_delete_cascades() {
+        let (_d, repo) = test_repo();
+        let p = repo.create_root_page("Stream").unwrap();
+        let child = repo.create_child_page(p, "Musique").unwrap();
+        let mut s = labelled(0, 0, "X");
+        s.page_id = child;
+        repo.upsert_slot(&s).unwrap();
+        let names: Vec<String> = repo.list_root_pages().unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names.len(), 2);
+        assert_eq!(names[1], "Stream");
+        repo.delete_page_tree(p).unwrap();
+        assert_eq!(repo.list_root_pages().unwrap().len(), 1);
+        assert!(repo.get_page(child).is_err(), "le sous-dossier part avec le profil");
+        assert!(repo.list_slots(child).unwrap().is_empty());
     }
 }

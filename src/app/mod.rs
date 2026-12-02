@@ -1,5 +1,7 @@
 mod grid_model;
 mod grid_shortcuts;
+mod file_drop;
+mod profiles;
 
 use crate::clip_preview::{
     analyze_clip_source, format_clip_time, range_to_seconds, ClipSourceInfo,
@@ -64,7 +66,8 @@ pub struct Application {
     paths: AppPaths,
     repo: DbRepository,
     nav: RefCell<Navigation>,
-    root_id: i64,
+    /// Page racine du profil actif.
+    root_id: std::cell::Cell<i64>,
     audio: SharedAudioEngine,
     pipeline: SoundPipeline,
     edit_mode: RefCell<bool>,
@@ -85,6 +88,8 @@ pub struct Application {
     /// Raccourcis globaux (actifs même quand l'app est en arrière-plan).
     global_hotkeys: Option<crate::global_hotkeys::GlobalHotkeys>,
     hotkey_poll: RefCell<Option<Timer>>,
+    /// Fichiers audio déposés en cours d'import (cases déjà promises).
+    drop_state: RefCell<file_drop::DropState>,
     /// Taille fenêtre avant ouverture d’un modal (réglages, éditeur de touche, etc.).
     window_size_before_overlay: RefCell<Option<(u32, u32)>>,
     alarm_tracker: RefCell<AlarmFireTracker>,
@@ -109,7 +114,13 @@ pub fn run() -> Result<()> {
     init_logging();
     let paths = AppPaths::discover()?;
     let repo = init_database(&paths)?;
-    let root_id = repo.root_page_id()?;
+    // Profil actif mémorisé (deck racine), sinon le premier.
+    let root_id = repo
+        .get_setting("active_profile")?
+        .and_then(|v| v.parse::<i64>().ok())
+        .filter(|id| repo.list_root_pages().map(|p| p.iter().any(|p| p.id == *id)).unwrap_or(false))
+        .map(Ok)
+        .unwrap_or_else(|| repo.root_page_id())?;
     let nav = RefCell::new(Navigation::new(root_id));
 
     let policy = repo.audio_policy()?;
@@ -151,7 +162,7 @@ pub fn run() -> Result<()> {
         paths,
         repo,
         nav,
-        root_id,
+        root_id: std::cell::Cell::new(root_id),
         audio,
         pipeline,
         edit_mode: RefCell::new(false),
@@ -166,6 +177,7 @@ pub fn run() -> Result<()> {
         volume_before_mute: RefCell::new(global_vol),
         global_hotkeys: crate::global_hotkeys::GlobalHotkeys::start(),
         hotkey_poll: RefCell::new(None),
+        drop_state: RefCell::new(file_drop::DropState::default()),
         window_size_before_overlay: RefCell::new(None),
         alarm_tracker: RefCell::new(AlarmFireTracker::new()),
         alarm_poll: RefCell::new(None),
@@ -183,6 +195,7 @@ pub fn run() -> Result<()> {
     });
 
     app.load_grid_layout();
+    app.refresh_profiles_ui();
     app.load_grid_shortcuts_setting();
     wire_callbacks(app.clone());
     wire_window_chrome(app.clone());
@@ -231,6 +244,8 @@ fn wire_callbacks(app: Rc<Application>) {
 
     let a = app.clone();
     app.ui.on_stop_audio(move || a.stop_audio());
+    let a = app.clone();
+    app.ui.on_slot_moved(move |r1, c1, r2, c2| a.report(a.move_slot((r1, c1), (r2, c2))));
     let a = app.clone();
     app.ui.on_toggle_mute(move || a.report(a.toggle_mute()));
     let a = app.clone();
@@ -312,6 +327,19 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui
         .on_close_settings(move || a.close_utility_modal(UtilityModal::Settings));
+    let a = app.clone();
+    app.ui.on_profile_switch(move |id| a.report(a.switch_profile(id as i64)));
+    let a = app.clone();
+    app.ui.on_profile_create(move || a.report(a.create_profile()));
+    let a = app.clone();
+    app.ui.on_profile_rename(move |id, n| a.report(a.rename_profile(id as i64, &n)));
+    let a = app.clone();
+    app.ui.on_profile_delete(move |id| a.report(a.delete_profile(id as i64)));
+    let a = app.clone();
+    app.ui.on_open_profile_settings(move || {
+        a.load_settings_ui();
+        a.ui.set_settings_section("profiles".into());
+    });
     let a = app.clone();
     app.ui.on_settings_update_ytdlp(move || a.update_ytdlp());
     let a = app.clone();
@@ -776,6 +804,7 @@ impl Application {
     fn page_crumbs(&self) -> Result<Vec<crate::Crumb>> {
         let stack: Vec<i64> = self.nav.borrow().stack().to_vec();
         let mut all = Vec::with_capacity(stack.len());
+        // Le profil actif est affiché à part (sélecteur de la barre du haut).
         for (i, id) in stack.iter().enumerate() {
             let label = if i == 0 {
                 crate::i18n::root_page_name().to_string()
@@ -964,7 +993,7 @@ impl Application {
 
     fn handle_slot_click(&self, row: i32, col: i32) -> Result<()> {
         if is_home_slot(row, col) {
-            self.nav.borrow_mut().home(self.root_id);
+            self.nav.borrow_mut().home(self.root_id.get());
             self.refresh_grid()?;
             return Ok(());
         }
@@ -1067,7 +1096,12 @@ impl Application {
                         .unwrap_or_else(|| sound.title.clone());
                     let key = format!("{}:{}:{}", slot.page_id, slot.row, slot.col);
                     let repeat = crate::audio::RepeatMode::from_setting(slot.repeat_mode.as_deref());
-                    self.play_sound_for_key(&sound, slot.slot_volume, &title, Some(&key), repeat)?;
+                    let opts = crate::audio::PlayOptions {
+                        looping: slot.loop_playback,
+                        fade_in_ms: slot.fade_in_ms.max(0) as u32,
+                        fade_out_ms: slot.fade_out_ms.max(0) as u32,
+                    };
+                    self.play_sound_for_key(&sound, slot.slot_volume, &title, Some(&key), repeat, opts)?;
                 }
             }
             SlotKind::Alarm => {
@@ -1113,6 +1147,22 @@ impl Application {
         self.ui.set_edit_mode(*m);
     }
 
+    /// Glisser-déposer en mode édition : déplace la touche (échange avec la case d'arrivée).
+    fn move_slot(&self, from: (i32, i32), to: (i32, i32)) -> Result<()> {
+        let at_root = self.nav.borrow().is_at_root();
+        let reserved = |(r, c): (i32, i32)| crate::navigation::is_reserved_slot(r, c, at_root);
+        if reserved(from) || reserved(to) {
+            self.set_status(SharedString::from(crate::i18n::tr(
+                "Home and Back keys stay in place (Settings → Grid to hide them).",
+                "Les touches Accueil et Retour restent en place (Réglages → Grille pour les masquer).",
+            )));
+            return Ok(());
+        }
+        let page_id = self.nav.borrow().current();
+        self.repo.swap_slots(page_id, from, to)?;
+        self.refresh_grid()
+    }
+
     fn nav_back(&self) -> Result<()> {
         self.nav.borrow_mut().pop();
         self.refresh_grid()
@@ -1129,7 +1179,7 @@ impl Application {
 
     /// Joue un son et affiche son nom + progression dans la barre de lecture.
     fn play_sound(&self, sound: &crate::db::Sound, slot_volume: f32, title: &str) -> Result<()> {
-        self.play_sound_for_key(sound, slot_volume, title, None, crate::audio::RepeatMode::Default)
+        self.play_sound_for_key(sound, slot_volume, title, None, crate::audio::RepeatMode::Default, crate::audio::PlayOptions::default())
     }
 
     /// Joue le son d'une touche ; `key` identifie la touche pour son comportement au rappui
@@ -1141,6 +1191,7 @@ impl Application {
         title: &str,
         key: Option<&str>,
         repeat: crate::audio::RepeatMode,
+        opts: crate::audio::PlayOptions,
     ) -> Result<()> {
         let outcome = self.audio.lock().unwrap().play_key(
             &sound.file_path,
@@ -1149,6 +1200,7 @@ impl Application {
             slot_volume,
             key,
             repeat,
+            opts,
         )?;
         let total = match outcome {
             crate::audio::PlayOutcome::Started(total) => total,
@@ -1501,7 +1553,11 @@ impl Application {
                 None
             },
             child_page_id,
-            slot_volume: existing.as_ref().map(|s| s.slot_volume).unwrap_or(1.0),
+            slot_volume: if kind == SlotKind::Sound {
+                self.ui.get_slot_editor_volume().clamp(0.0, 1.5)
+            } else {
+                existing.as_ref().map(|s| s.slot_volume).unwrap_or(1.0)
+            },
             color_hex: Some(color_hex),
             script_command,
             script_shell,
@@ -1525,6 +1581,9 @@ impl Application {
             } else {
                 None
             },
+            loop_playback: kind == SlotKind::Sound && self.ui.get_slot_editor_loop(),
+            fade_in_ms: if kind == SlotKind::Sound { self.ui.get_slot_editor_fade_in() } else { 0 },
+            fade_out_ms: if kind == SlotKind::Sound { self.ui.get_slot_editor_fade_out() } else { 0 },
         };
         self.repo.upsert_slot(&slot)?;
         self.close_slot_editor();
@@ -2414,6 +2473,10 @@ impl Application {
         self.ui.set_slot_editor_repeat_mode(SharedString::from(
             slot.and_then(|s| s.repeat_mode.as_deref()).unwrap_or("default"),
         ));
+        self.ui.set_slot_editor_volume(slot.map(|s| s.slot_volume).unwrap_or(1.0));
+        self.ui.set_slot_editor_loop(slot.map(|s| s.loop_playback).unwrap_or(false));
+        self.ui.set_slot_editor_fade_in(slot.map(|s| s.fade_in_ms).unwrap_or(0));
+        self.ui.set_slot_editor_fade_out(slot.map(|s| s.fade_out_ms).unwrap_or(0));
         if let Some(s) = slot {
             if s.kind == SlotKind::Alarm {
                 let mode = if is_timer_mode(&s.alarm_mode) {
@@ -3214,6 +3277,9 @@ impl Application {
             alarm_armed_at_ms: None,
             shortcut_key: None,
             repeat_mode: None,
+            loop_playback: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         };
         self.trigger_alarm(&slot);
         Ok(())

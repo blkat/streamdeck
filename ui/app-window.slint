@@ -2,6 +2,7 @@ import { Theme } from "theme.slint";
 import { DeckGrid, SlotViewModel } from "grid.slint";
 import { DeckKey } from "deck-key.slint";
 import { SettingsPanel } from "settings-panel.slint";
+import { ProfileMenu, ProfileItem } from "profiles.slint";
 import { LibraryPanel, LibraryItem } from "library-panel.slint";
 import { CapturePanel } from "capture-panel.slint";
 import { SlotEditor } from "slot-editor.slint";
@@ -51,6 +52,10 @@ export component AppWindow inherits Window {
     in-out property <image> image-library-thumb;
     in-out property <bool> show-settings: false;
     in-out property <string> settings-section: "audio";
+    in-out property <[ProfileItem]> profiles;
+    in-out property <string> active-profile-name: "";
+    in-out property <bool> show-profile-menu: false;
+    in-out property <int> profile-confirm-delete: -1;
     in-out property <bool> settings-global-hotkeys: true;
     in-out property <string> settings-global-modifiers: "ctrl_alt_shift";
     in-out property <string> global-modifiers-label: "Ctrl+Alt+Maj";
@@ -71,6 +76,10 @@ export component AppWindow inherits Window {
     in-out property <int> library-confirm-delete-id: -1;
     in-out property <int> slot-editor-sound-id: -1;
     in-out property <string> slot-editor-repeat-mode: "default";
+    in-out property <float> slot-editor-volume: 1;
+    in-out property <bool> slot-editor-loop: false;
+    in-out property <int> slot-editor-fade-in: 0;
+    in-out property <int> slot-editor-fade-out: 0;
 
     in-out property <string> capture-state: "idle";
     in-out property <string> capture-timer: "00:00";
@@ -171,6 +180,11 @@ export component AppWindow inherits Window {
     in-out property <string> alarm-popup-time: "";
 
     callback slot-clicked(int, int);
+    callback slot-moved(int, int, int, int);
+    /// Case de la grille sous un point de la fenêtre (dépôt de fichier), ou -1.
+    public function grid-cell-at(px: length, py: length) -> int {
+        return deck-grid.index-at(px - deck-grid.absolute-position.x, py - deck-grid.absolute-position.y);
+    }
     callback volume-changed(float);
     callback stop-audio();
     callback toggle-mute();
@@ -220,6 +234,11 @@ export component AppWindow inherits Window {
     callback image-library-choose();
     callback slot-open-image-library();
     callback settings-changed();
+    callback profile-switch(int);
+    callback open-profile-settings();
+    callback profile-create();
+    callback profile-rename(int, string);
+    callback profile-delete(int);
     callback settings-update-ytdlp();
     callback slot-editor-save();
     callback slot-editor-close();
@@ -278,11 +297,14 @@ export component AppWindow inherits Window {
                 toggle-edit => { root.toggle-edit(); }
                 nav-back => { root.nav-back(); }
                 nav-to(i) => { root.nav-to(i); }
+                profile-name: root.active-profile-name;
+                show-profile: root.profiles.length > 1;
+                open-profiles => { root.show-profile-menu = true; }
             }
 
             Rectangle {
                 vertical-stretch: 1;
-                DeckGrid {
+                deck-grid := DeckGrid {
                     x: 12px;
                     y: 4px;
                     width: parent.width - 24px;
@@ -293,6 +315,7 @@ export component AppWindow inherits Window {
                     edit-mode: root.edit-mode;
                     show-shortcuts: root.show-shortcut-labels;
                     slot-clicked(row, col) => { root.slot-clicked(row, col); }
+                    slot-moved(r1, c1, r2, c2) => { root.slot-moved(r1, c1, r2, c2); }
                 }
             }
 
@@ -309,6 +332,19 @@ export component AppWindow inherits Window {
             }
         }
 
+    if root.show-profile-menu: ProfileMenu {
+        profiles: root.profiles;
+        pick(id) => {
+            root.show-profile-menu = false;
+            root.profile-switch(id);
+        }
+        manage => {
+            root.show-profile-menu = false;
+            root.open-profile-settings();
+        }
+        close => { root.show-profile-menu = false; }
+    }
+
     if root.show-slot-editor: SlotEditor {
         width: 100%;
         height: 100%;
@@ -317,6 +353,10 @@ export component AppWindow inherits Window {
         sound-title: root.slot-editor-sound-title;
         sound-id: root.slot-editor-sound-id;
         repeat-mode <=> root.slot-editor-repeat-mode;
+        volume <=> root.slot-editor-volume;
+        looping <=> root.slot-editor-loop;
+        fade-in <=> root.slot-editor-fade-in;
+        fade-out <=> root.slot-editor-fade-out;
         appearance <=> root.slot-editor-appearance;
         color-brush: root.slot-editor-color-brush;
         icon-name: root.slot-editor-icon;
@@ -524,6 +564,12 @@ export component AppWindow inherits Window {
         ytdlp-version: root.settings-ytdlp-version;
         ytdlp-updating: root.settings-ytdlp-updating;
         update-ytdlp => { root.settings-update-ytdlp(); }
+        profiles: root.profiles;
+        profile-confirm-delete <=> root.profile-confirm-delete;
+        profile-use(id) => { root.profile-switch(id); }
+        profile-rename(id, n) => { root.profile-rename(id, n); }
+        profile-delete(id) => { root.profile-delete(id); }
+        profile-create => { root.profile-create(); }
         changed => { root.settings-changed(); }
         close => { root.close-settings(); }
         drag => { root.window-drag(); }

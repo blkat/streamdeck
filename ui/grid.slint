@@ -173,12 +173,37 @@ export component DeckGrid inherits Rectangle {
     in property <bool> edit-mode: false;
     in property <bool> show-shortcuts: true;
     callback slot-clicked(int, int);
+    // Glisser-déposer (mode édition) : case de départ → case d'arrivée.
+    callback slot-moved(int, int, int, int);
 
     private property <length> gap: root.cols > 6 || root.rows > 4 ? 6px : Theme.key-gap;
     private property <length> key: clamp(
         min((root.width - (root.cols - 1) * root.gap) / max(1, root.cols),
             (root.height - (root.rows - 1) * root.gap) / max(1, root.rows)),
         32px, 120px);
+    private property <length> x0: (root.width - (root.cols * root.key + (root.cols - 1) * root.gap)) / 2;
+    private property <length> y0: (root.height - (root.rows * root.key + (root.rows - 1) * root.gap)) / 2;
+
+    // État du glisser-déposer
+    private property <int> drag-from: -1;
+    private property <int> drop-on: -1;
+    private property <bool> dragging: false;
+    private property <length> press-x;
+    private property <length> press-y;
+    private property <length> pointer-x;
+    private property <length> pointer-y;
+
+    /// Index de la case sous le point (x, y) relatif à la grille, ou -1 (espace entre touches, hors grille).
+    public pure function index-at(x: length, y: length) -> int {
+        let cx = x - root.x0;
+        let cy = y - root.y0;
+        if (cx < 0 || cy < 0) { return -1; }
+        let c = floor(cx / (root.key + root.gap));
+        let r = floor(cy / (root.key + root.gap));
+        if (c >= root.cols || r >= root.rows) { return -1; }
+        if (cx - c * (root.key + root.gap) > root.key || cy - r * (root.key + root.gap) > root.key) { return -1; }
+        return r * root.cols + c;
+    }
 
     for i in root.rows * root.cols: Rectangle {
         property <int> r: floor(i / root.cols);
@@ -186,8 +211,9 @@ export component DeckGrid inherits Rectangle {
         property <SlotViewModel> slot: root.slots[i];
         width: root.key;
         height: root.key;
-        x: (root.width - (root.cols * root.key + (root.cols - 1) * root.gap)) / 2 + self.c * (root.key + root.gap);
-        y: (root.height - (root.rows * root.key + (root.rows - 1) * root.gap)) / 2 + self.r * (root.key + root.gap);
+        x: root.x0 + self.c * (root.key + root.gap);
+        y: root.y0 + self.r * (root.key + root.gap);
+        opacity: root.dragging && i == root.drag-from ? 0.35 : 1;
         SoundButton {
             label: slot.label;
             kind-type: slot.kind;
@@ -202,6 +228,71 @@ export component DeckGrid inherits Rectangle {
             show-shortcut: root.show-shortcuts && root.key >= 56px;
             edit-mode: root.edit-mode;
             clicked => { root.slot-clicked(slot.row, slot.col); }
+        }
+        // Case d'arrivée pendant un glisser-déposer
+        if root.dragging && i == root.drop-on && i != root.drag-from: Rectangle {
+            border-radius: Theme.key-radius;
+            border-width: 2px;
+            border-color: Theme.accent;
+            background: #4a8fe733;
+        }
+    }
+
+    // Touche « fantôme » qui suit le pointeur
+    if root.dragging && root.drag-from >= 0: Rectangle {
+        width: root.key * 0.8;
+        height: root.key * 0.8;
+        x: root.pointer-x - self.width / 2;
+        y: root.pointer-y - self.height / 2;
+        opacity: 0.85;
+        SoundButton {
+            label: root.slots[root.drag-from].label;
+            kind-type: root.slots[root.drag-from].kind;
+            bg-color: root.slots[root.drag-from].bg-color;
+            use-slot-photo: root.slots[root.drag-from].use-slot-photo;
+            slot-photo: root.slots[root.drag-from].slot-photo;
+            show-slot-icon: root.slots[root.drag-from].show-slot-icon;
+            slot-icon: root.slots[root.drag-from].slot-icon;
+            show-shortcut: false;
+        }
+    }
+
+    // En mode édition : un clic ouvre l'éditeur, un glisser déplace la touche.
+    if root.edit-mode: TouchArea {
+        mouse-cursor: root.dragging ? MouseCursor.grabbing : MouseCursor.pointer;
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                root.drag-from = root.index-at(self.mouse-x, self.mouse-y);
+                root.drop-on = root.drag-from;
+                root.dragging = false;
+                root.press-x = self.mouse-x;
+                root.press-y = self.mouse-y;
+            }
+            if (e.button == PointerEventButton.left && e.kind == PointerEventKind.up) {
+                if (root.dragging) {
+                    let to = root.index-at(self.mouse-x, self.mouse-y);
+                    if (to >= 0 && root.drag-from >= 0 && to != root.drag-from) {
+                        root.slot-moved(
+                            floor(root.drag-from / root.cols), mod(root.drag-from, root.cols),
+                            floor(to / root.cols), mod(to, root.cols));
+                    }
+                } else if (root.drag-from >= 0) {
+                    root.slot-clicked(floor(root.drag-from / root.cols), mod(root.drag-from, root.cols));
+                }
+                root.dragging = false;
+                root.drag-from = -1;
+                root.drop-on = -1;
+            }
+        }
+        moved => {
+            if (self.pressed && root.drag-from >= 0) {
+                root.pointer-x = self.mouse-x;
+                root.pointer-y = self.mouse-y;
+                if (!root.dragging && (abs(self.mouse-x - root.press-x) > 6px || abs(self.mouse-y - root.press-y) > 6px)) {
+                    root.dragging = true;
+                }
+                root.drop-on = root.index-at(self.mouse-x, self.mouse-y);
+            }
         }
     }
 }

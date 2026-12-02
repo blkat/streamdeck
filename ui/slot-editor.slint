@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { IconButton, Button2, PanelHeader, Segmented, NavItem, FieldLabel } from "controls.slint";
+import { IconButton, Button2, PanelHeader, Segmented, NavItem, FieldLabel, SlimSlider, Switch } from "controls.slint";
 import { SoundButton } from "grid.slint";
 import { LibraryItem, SoundRow } from "library-panel.slint";
 import { ComboBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
@@ -67,6 +67,10 @@ export component SlotEditor inherits Rectangle {
     in property <string> sound-title;
     in property <int> sound-id: -1;
     in-out property <string> repeat-mode: "default";
+    in-out property <float> volume: 1;
+    in-out property <bool> looping: false;
+    in-out property <int> fade-in: 0;
+    in-out property <int> fade-out: 0;
     in-out property <string> appearance: "color";
     in property <brush> color-brush;
     in property <string> icon-name;
@@ -259,6 +263,49 @@ export component SlotEditor inherits Rectangle {
                             color: Theme.text-3;
                             font-size: Theme.font-xs;
                             wrap: word-wrap;
+                        }
+
+                        // ----- Lecture : volume, boucle, fondus -----
+                        FieldLabel { text: @tr("Volume of this key: {}%", Math.round(root.volume * 100)); }
+                        HorizontalLayout {
+                            SlimSlider {
+                                horizontal-stretch: 1;
+                                value: root.volume / 1.5;
+                                changed(v) => { root.volume = Math.round(v * 150) / 100; }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            VerticalLayout {
+                                alignment: center;
+                                Switch { checked <=> root.looping; }
+                            }
+                            Text {
+                                text: @tr("Loop until you press Stop (or the key again in « Stop » mode)");
+                                color: Theme.text-2;
+                                font-size: Theme.font-sm;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        FieldLabel { text: @tr("Fade in"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
+                                index: root.fade-in == 500 ? 1 : root.fade-in == 1000 ? 2 : root.fade-in == 2000 ? 3 : root.fade-in == 3000 ? 4 : 0;
+                                selected(i) => { root.fade-in = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
+                            }
+                        }
+                        FieldLabel { text: @tr("Fade out (on Stop and at the end)"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
+                                index: root.fade-out == 500 ? 1 : root.fade-out == 1000 ? 2 : root.fade-out == 2000 ? 3 : root.fade-out == 3000 ? 4 : 0;
+                                selected(i) => { root.fade-out = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
+                            }
                         }
                     }
 

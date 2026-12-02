@@ -78,6 +78,12 @@ pub struct Slot {
     pub shortcut_key: Option<String>,
     /// Touche Son, rappui pendant la lecture : `restart` | `overlap` | `toggle` ; `None` = réglage général.
     pub repeat_mode: Option<String>,
+    /// Touche Son : le son tourne en boucle jusqu'au Stop (ou au rappui).
+    pub loop_playback: bool,
+    /// Fondu à l'ouverture, en ms (0 = aucun).
+    pub fade_in_ms: i32,
+    /// Fondu à l'arrêt et en fin de son, en ms (0 = aucun).
+    pub fade_out_ms: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

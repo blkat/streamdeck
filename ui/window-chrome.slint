@@ -19,6 +19,10 @@ export component AppTopBar inherits Rectangle {
     in property <[Crumb]> crumbs;
     in property <bool> can-go-back: false;
     in property <bool> edit-mode: false;
+    // Profil actif (affiché seulement s'il y a plusieurs profils)
+    in property <string> profile-name: "";
+    in property <bool> show-profile: false;
+    callback open-profiles();
 
     height: 44px;
     width: 100%;
@@ -46,6 +50,44 @@ export component AppTopBar inherits Rectangle {
             icon-color: Theme.text;
             filled: true;
             clicked => { root.nav-back(); }
+        }
+
+        if root.show-profile: Rectangle {
+            border-radius: Theme.radius;
+            background: prof-touch.has-hover ? Theme.surface-3 : Theme.surface-2;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 6px;
+                spacing: 6px;
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("icons/ui/layers.svg");
+                        width: 15px;
+                        height: 15px;
+                        colorize: Theme.accent;
+                    }
+                }
+                Text {
+                    text: root.profile-name;
+                    color: Theme.text;
+                    font-size: Theme.font-sm;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    max-width: 120px;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("icons/ui/chevron-down.svg");
+                        width: 14px;
+                        height: 14px;
+                        colorize: Theme.text-2;
+                    }
+                }
+            }
+            prof-touch := TouchArea { clicked => { root.open-profiles(); } }
         }
 
         crumbs-row := HorizontalLayout {

@@ -288,6 +288,9 @@ mod tests {
             alarm_armed_at_ms: None,
             shortcut_key: None,
             repeat_mode: None,
+            loop_playback: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
         }
     }
 

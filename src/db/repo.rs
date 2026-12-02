@@ -238,6 +238,66 @@ impl DbRepository {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// Échange deux cases d'une page (glisser-déposer). Une case vide est simplement déplacée.
+    pub fn swap_slots(&self, page_id: i64, a: (i32, i32), b: (i32, i32)) -> Result<()> {
+        if a == b {
+            return Ok(());
+        }
+        // Case temporaire hors grille pour éviter le conflit de clé primaire pendant l'échange.
+        const TEMP: i32 = 100_000;
+        let tx = self.conn.unchecked_transaction()?;
+        let mv = |from: (i32, i32), to: (i32, i32)| {
+            tx.execute(
+                "UPDATE slots SET row = ?1, col = ?2 WHERE page_id = ?3 AND row = ?4 AND col = ?5",
+                params![to.0, to.1, page_id, from.0, from.1],
+            )
+        };
+        mv(a, (TEMP, TEMP))?;
+        mv(b, a)?;
+        mv((TEMP, TEMP), b)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Decks racine (profils), dans l'ordre d'affichage.
+    pub fn list_root_pages(&self) -> Result<Vec<Page>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, parent_id, name, sort_order FROM pages WHERE parent_id IS NULL ORDER BY sort_order, id",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Page {
+                id: r.get(0)?,
+                parent_id: r.get(1)?,
+                name: r.get(2)?,
+                sort_order: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    /// Nouveau profil : un deck racine vide.
+    pub fn create_root_page(&self, name: &str) -> Result<i64> {
+        let order: i64 = self.conn.query_row(
+            "SELECT COALESCE(MAX(sort_order), 0) + 1 FROM pages WHERE parent_id IS NULL",
+            [],
+            |r| r.get(0),
+        )?;
+        self.conn.execute(
+            "INSERT INTO pages (parent_id, name, sort_order) VALUES (NULL, ?1, ?2)",
+            params![name, order],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Supprime une page et tout ce qu'elle contient (sous-dossiers et touches, en cascade).
+    /// Les sons et images de la bibliothèque ne sont pas touchés.
+    pub fn delete_page_tree(&self, page_id: i64) -> Result<()> {
+        // Les sous-pages sont rattachées par parent_id (cascade) ; les touches par page_id (cascade).
+        self.conn
+            .execute("DELETE FROM pages WHERE id = ?1", params![page_id])?;
+        Ok(())
+    }
+
     fn map_slot(r: &rusqlite::Row<'_>) -> rusqlite::Result<Slot> {
         Ok(Slot {
             page_id: r.get(0)?,
@@ -260,10 +320,13 @@ impl DbRepository {
             slot_appearance: r.get::<_, String>(17).unwrap_or_else(|_| "color".to_string()),
             shortcut_key: r.get(18).ok(),
             repeat_mode: r.get(19).ok().flatten(),
+            loop_playback: r.get::<_, i32>(20).unwrap_or(0) != 0,
+            fade_in_ms: r.get(21).unwrap_or(0),
+            fade_out_ms: r.get(22).unwrap_or(0),
         })
     }
 
-    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode";
+    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms";
 
     pub fn list_slots(&self, page_id: i64) -> Result<Vec<Slot>> {
         let mut stmt = self.conn.prepare(&format!(
@@ -292,8 +355,8 @@ impl DbRepository {
 
     pub fn upsert_slot(&self, slot: &Slot) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)
              ON CONFLICT(page_id, row, col) DO UPDATE SET
                kind=excluded.kind, label=excluded.label, image_path=excluded.image_path,
                sound_id=excluded.sound_id, child_page_id=excluded.child_page_id,
@@ -307,7 +370,10 @@ impl DbRepository {
                alarm_armed_at_ms=excluded.alarm_armed_at_ms,
                slot_appearance=excluded.slot_appearance,
                shortcut_key=excluded.shortcut_key,
-               repeat_mode=excluded.repeat_mode",
+               repeat_mode=excluded.repeat_mode,
+               loop_playback=excluded.loop_playback,
+               fade_in_ms=excluded.fade_in_ms,
+               fade_out_ms=excluded.fade_out_ms",
             params![
                 slot.page_id,
                 slot.row,
@@ -329,6 +395,9 @@ impl DbRepository {
                 slot.slot_appearance,
                 slot.shortcut_key,
                 slot.repeat_mode,
+                if slot.loop_playback { 1 } else { 0 },
+                slot.fade_in_ms,
+                slot.fade_out_ms,
             ],
         )?;
         Ok(())

@@ -63,6 +63,11 @@ impl Application {
     }
 
     pub fn handle_grid_key_event(self: &Rc<Self>, event: &WindowEvent) -> bool {
+        // Fichier audio déposé depuis l'Explorateur (un événement par fichier).
+        if let WindowEvent::DroppedFile(path) = event {
+            self.handle_dropped_file(path.clone());
+            return true;
+        }
         if let WindowEvent::ModifiersChanged(modifiers) = event {
             *self.modifiers_down.borrow_mut() = modifiers.state();
             return false;

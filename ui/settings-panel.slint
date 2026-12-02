@@ -1,6 +1,7 @@
 import { Theme } from "theme.slint";
 import { IconButton, Button2, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard, SlimSlider } from "controls.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { ProfilesList, ProfileItem } from "profiles.slint";
 
 // Panneau de réglages unique, taille fixe : menu à gauche, section à droite.
 // Chaque modification est enregistrée aussitôt (callback `changed`), pas de bouton Sauver.
@@ -19,6 +20,13 @@ export component SettingsPanel inherits Rectangle {
     in-out property <string> capture-max-s: "60";
     // Raccourcis / fenêtre
     // Grille
+    // Profils
+    in property <[ProfileItem]> profiles;
+    in-out property <int> profile-confirm-delete: -1;
+    callback profile-use(int);
+    callback profile-rename(int, string);
+    callback profile-delete(int);
+    callback profile-create();
     in-out property <int> grid-rows: 3;
     in-out property <int> grid-cols: 5;
     in-out property <bool> show-home: true;
@@ -95,6 +103,12 @@ export component SettingsPanel inherits Rectangle {
                     clicked => { root.section = "images"; }
                 }
                 NavItem {
+                    text: @tr("Profiles");
+                    icon: @image-url("icons/ui/layers.svg");
+                    selected: root.section == "profiles";
+                    clicked => { root.section = "profiles"; }
+                }
+                NavItem {
                     text: @tr("Grid");
                     icon: @image-url("icons/ui/grid.svg");
                     selected: root.section == "grid";
@@ -154,6 +168,7 @@ export component SettingsPanel inherits Rectangle {
                         text: root.section == "audio" ? @tr("Audio")
                             : root.section == "sounds" ? @tr("Sounds")
                             : root.section == "images" ? @tr("Images")
+                            : root.section == "profiles" ? @tr("Profiles")
                             : root.section == "grid" ? @tr("Grid")
                             : root.section == "shortcuts" ? @tr("Shortcuts")
                             : root.section == "window" ? @tr("Window")
@@ -340,6 +355,16 @@ export component SettingsPanel inherits Rectangle {
                             icon: @image-url("icons/ui/photo.svg");
                             clicked => { root.open-image-library(); }
                         }
+                    }
+
+                    // ===== Profils =====
+                    if root.section == "profiles": ProfilesList {
+                        profiles: root.profiles;
+                        confirm-delete-id <=> root.profile-confirm-delete;
+                        use-profile(id) => { root.profile-use(id); }
+                        rename(id, n) => { root.profile-rename(id, n); }
+                        delete(id) => { root.profile-delete(id); }
+                        create => { root.profile-create(); }
                     }
 
                     // ===== Grille =====

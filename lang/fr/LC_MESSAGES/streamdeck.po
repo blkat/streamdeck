@@ -771,3 +771,42 @@ msgstr "Entendez les sons tout en les envoyant dans Discord : sortie principale 
 
 msgid "Volume on this output"
 msgstr "Volume sur cette sortie"
+
+msgid "Active"
+msgstr "Actif"
+
+msgid "Delete « {} » and all its keys?"
+msgstr "Supprimer « {} » et toutes ses touches ?"
+
+msgid "Each profile is a separate deck with its own keys and folders. The sound and image libraries are shared."
+msgstr "Chaque profil est un deck à part, avec ses touches et ses dossiers. Les bibliothèques de sons et d'images sont partagées."
+
+msgid "Fade in"
+msgstr "Fondu d'entrée"
+
+msgid "Fade out (on Stop and at the end)"
+msgstr "Fondu de sortie (au Stop et en fin de son)"
+
+msgid "Loop until you press Stop (or the key again in « Stop » mode)"
+msgstr "En boucle jusqu'au Stop (ou au rappui en mode « Arrêter »)"
+
+msgid "Manage profiles…"
+msgstr "Gérer les profils…"
+
+msgid "New profile"
+msgstr "Nouveau profil"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Profiles"
+msgstr "Profils"
+
+msgid "Rename: edit the name and press Enter."
+msgstr "Renommer : modifiez le nom puis appuyez sur Entrée."
+
+msgid "Use"
+msgstr "Utiliser"
+
+msgid "Volume of this key: {}%"
+msgstr "Volume de cette touche : {} %"

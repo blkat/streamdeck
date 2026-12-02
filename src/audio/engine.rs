@@ -6,8 +6,112 @@ use rodio::{Decoder, OutputStream, OutputStreamHandle, Sink, Source};
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// Options de lecture d'une touche Son.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PlayOptions {
+    /// Rejouer en boucle jusqu'au Stop.
+    pub looping: bool,
+    /// Fondu à l'ouverture (ms, 0 = aucun).
+    pub fade_in_ms: u32,
+    /// Fondu à l'arrêt et en fin de son (ms, 0 = aucun).
+    pub fade_out_ms: u32,
+}
+
+/// Applique les fondus à une source : entrée, fin naturelle du son, et arrêt demandé
+/// (le son baisse progressivement puis se termine au lieu d'être coupé net).
+struct Fader<S: Source<Item = f32>> {
+    inner: S,
+    fade_in: u64,
+    fade_out: u64,
+    /// Nombre total d'échantillons (si connu et sans boucle) pour le fondu de fin.
+    total: Option<u64>,
+    pos: u64,
+    stop: Arc<AtomicBool>,
+    stop_at: Option<u64>,
+}
+
+impl<S: Source<Item = f32>> Iterator for Fader<S> {
+    type Item = f32;
+
+    fn next(&mut self) -> Option<f32> {
+        if self.stop_at.is_none() && self.stop.load(Ordering::Relaxed) {
+            if self.fade_out == 0 {
+                return None;
+            }
+            self.stop_at = Some(self.pos);
+        }
+        let sample = self.inner.next()?;
+        let mut gain = 1.0f32;
+        if self.fade_in > 0 && self.pos < self.fade_in {
+            gain *= self.pos as f32 / self.fade_in as f32;
+        }
+        if let (Some(total), true) = (self.total, self.fade_out > 0) {
+            let remaining = total.saturating_sub(self.pos);
+            if remaining < self.fade_out {
+                gain *= remaining as f32 / self.fade_out as f32;
+            }
+        }
+        if let Some(at) = self.stop_at {
+            let k = self.pos - at;
+            if k >= self.fade_out {
+                return None;
+            }
+            gain *= 1.0 - k as f32 / self.fade_out as f32;
+        }
+        self.pos += 1;
+        Some(sample * gain)
+    }
+}
+
+impl<S: Source<Item = f32>> Source for Fader<S> {
+    fn current_frame_len(&self) -> Option<usize> {
+        self.inner.current_frame_len()
+    }
+    fn channels(&self) -> u16 {
+        self.inner.channels()
+    }
+    fn sample_rate(&self) -> u32 {
+        self.inner.sample_rate()
+    }
+    fn total_duration(&self) -> Option<Duration> {
+        self.inner.total_duration()
+    }
+}
+
+/// Ouvre un fichier son prêt à jouer (boucle et fondus appliqués).
+fn open_source(
+    path: &Path,
+    opts: PlayOptions,
+    stop: Arc<AtomicBool>,
+) -> Result<(Box<dyn Source<Item = f32> + Send>, Option<Duration>)> {
+    let file = File::open(path).with_context(|| format!("open sound {}", path.display()))?;
+    let decoder = Decoder::new(BufReader::new(file)).context("decode audio")?;
+    let total = decoder.total_duration();
+    let rate = decoder.sample_rate() as u64;
+    let channels = decoder.channels() as u64;
+    let samples = |ms: u32| ms as u64 * rate * channels / 1000;
+    let (inner, total_samples): (Box<dyn Source<Item = f32> + Send>, Option<u64>) = if opts.looping {
+        (Box::new(decoder.buffered().repeat_infinite().convert_samples::<f32>()), None)
+    } else {
+        let n = total.map(|d| (d.as_secs_f64() * (rate * channels) as f64) as u64);
+        (Box::new(decoder.convert_samples::<f32>()), n)
+    };
+    let fader = Fader {
+        inner,
+        fade_in: samples(opts.fade_in_ms),
+        fade_out: samples(opts.fade_out_ms),
+        total: total_samples,
+        pos: 0,
+        stop,
+        stop_at: None,
+    };
+    Ok((Box::new(fader), if opts.looping { None } else { total }))
+}
+
 struct PlayingSink {
     /// Volume hors volume global (son × touche × gain), pour réappliquer le global en direct.
     base_volume: f32,
@@ -16,13 +120,26 @@ struct PlayingSink {
     sink: Sink,
     /// Copie du son sur la deuxième sortie (si elle est activée).
     mirror: Option<Sink>,
+    /// Demande d'arrêt « en douceur » (fondu de sortie), partagée avec les sources.
+    stop_flag: Arc<AtomicBool>,
+    fade_out: bool,
 }
 
 impl PlayingSink {
-    fn stop(&self) {
-        self.sink.stop();
-        if let Some(m) = &self.mirror {
-            m.stop();
+    /// Arrête le son : coupure nette, ou fondu de sortie si la touche en a un
+    /// (le son se termine alors tout seul, sans bloquer).
+    fn stop(self) {
+        if self.fade_out {
+            self.stop_flag.store(true, Ordering::Relaxed);
+            self.sink.detach();
+            if let Some(m) = self.mirror {
+                m.detach();
+            }
+        } else {
+            self.sink.stop();
+            if let Some(m) = &self.mirror {
+                m.stop();
+            }
         }
     }
 }
@@ -307,7 +424,7 @@ impl AudioEngine {
         loudness_gain_db: f32,
         slot_vol: f32,
     ) -> Result<Option<Duration>> {
-        match self.play_key(file_path, sound_vol, loudness_gain_db, slot_vol, None, RepeatMode::Default)? {
+        match self.play_key(file_path, sound_vol, loudness_gain_db, slot_vol, None, RepeatMode::Default, PlayOptions::default())? {
             PlayOutcome::Started(total) => Ok(total),
             PlayOutcome::Stopped => Ok(None),
         }
@@ -322,16 +439,20 @@ impl AudioEngine {
         slot_vol: f32,
         tag: Option<&str>,
         repeat: RepeatMode,
+        opts: PlayOptions,
     ) -> Result<PlayOutcome> {
         {
             let mut sinks = self.sinks.lock().unwrap();
             Self::prune_finished(&mut sinks);
             let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
             if plan_playback(&tags, tag, repeat, &self.policy, self.max_channels).is_none() {
-                for s in sinks.iter().filter(|s| s.tag.as_deref() == tag) {
+                // Rappui en mode Arrêter : on arrête les sons de cette touche (avec fondu éventuel).
+                let (same, others): (Vec<_>, Vec<_>) =
+                    sinks.drain(..).partition(|s| s.tag.as_deref() == tag);
+                *sinks = others;
+                for s in same {
                     s.stop();
                 }
-                Self::prune_finished(&mut sinks);
                 return Ok(PlayOutcome::Stopped);
             }
         }
@@ -340,32 +461,28 @@ impl AudioEngine {
         } else {
             self.paths.sound_file(file_path)
         };
-        let file = File::open(&path).with_context(|| format!("open sound {}", path.display()))?;
-        let source = Decoder::new(BufReader::new(file)).context("decode audio")?;
+        let stop_flag = Arc::new(AtomicBool::new(false));
+        let (source, total) = open_source(&path, opts, stop_flag.clone())?;
         let base_volume = effective_volume(1.0, sound_vol, loudness_gain_db, slot_vol);
         let vol = (self.global_volume * base_volume).clamp(0.0, 2.0);
-        let total = source.total_duration();
 
         let mut sinks = self.sinks.lock().unwrap();
         Self::prune_finished(&mut sinks);
         let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
         let stop = plan_playback(&tags, tag, repeat, &self.policy, self.max_channels)
             .unwrap_or_else(|| vec![false; tags.len()]);
-        let mut i = 0;
-        sinks.retain(|s| {
-            let keep = !stop[i];
-            i += 1;
-            if !keep {
+        for (i, s) in std::mem::take(&mut *sinks).into_iter().enumerate() {
+            if stop[i] {
                 s.stop();
+            } else {
+                sinks.push(s);
             }
-            keep
-        });
+        }
 
         // Deuxième sortie : même fichier décodé une seconde fois, lancé au même moment.
         let mirror = match &self.second {
             Some(second) => {
-                let file = File::open(&path).with_context(|| format!("open sound {}", path.display()))?;
-                let src = Decoder::new(BufReader::new(file)).context("decode audio")?;
+                let (src, _) = open_source(&path, opts, stop_flag.clone())?;
                 let m = Sink::try_new(&second.handle).context("create sink (2e sortie)")?;
                 m.set_volume((vol * second.volume).clamp(0.0, 2.0));
                 m.pause();
@@ -387,6 +504,8 @@ impl AudioEngine {
             mirror,
             base_volume,
             tag: tag.map(str::to_string),
+            stop_flag,
+            fade_out: opts.fade_out_ms > 0,
         });
         Ok(PlayOutcome::Started(total))
     }
@@ -404,7 +523,14 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.handle).context("create clip preview sink")?;
         sink.set_volume(self.global_volume);
         sink.append(clipped);
-        self.sinks.lock().unwrap().push(PlayingSink { sink, mirror: None, base_volume: 1.0, tag: None });
+        self.sinks.lock().unwrap().push(PlayingSink {
+            sink,
+            mirror: None,
+            base_volume: 1.0,
+            tag: None,
+            stop_flag: Arc::new(AtomicBool::new(false)),
+            fade_out: false,
+        });
         Ok(())
     }
 }
@@ -457,5 +583,43 @@ mod tests {
         for m in [R::Default, R::Restart, R::Overlap, R::Toggle] {
             assert_eq!(RepeatMode::from_setting(m.as_setting()), m);
         }
+    }
+
+    // Source constante (1.0), 1 canal, 1000 Hz : 1 ms = 1 échantillon.
+    fn ones(n: usize) -> rodio::buffer::SamplesBuffer<f32> {
+        rodio::buffer::SamplesBuffer::new(1, 1000, vec![1.0f32; n])
+    }
+
+    fn fader(n: usize, fade_in: u64, fade_out: u64, total: Option<u64>, stop: Arc<AtomicBool>) -> Fader<rodio::buffer::SamplesBuffer<f32>> {
+        Fader { inner: ones(n), fade_in, fade_out, total, pos: 0, stop, stop_at: None }
+    }
+
+    #[test]
+    fn fade_in_ramps_up() {
+        let v: Vec<f32> = fader(10, 4, 0, None, Arc::default()).collect();
+        assert_eq!(&v[..5], &[0.0, 0.25, 0.5, 0.75, 1.0]);
+        assert_eq!(v.len(), 10);
+    }
+
+    #[test]
+    fn fade_out_at_natural_end() {
+        let v: Vec<f32> = fader(10, 0, 4, Some(10), Arc::default()).collect();
+        assert_eq!(&v[6..], &[1.0, 0.75, 0.5, 0.25]);
+    }
+
+    #[test]
+    fn stop_request_fades_then_ends() {
+        let stop = Arc::new(AtomicBool::new(false));
+        let mut f = fader(1000, 0, 4, None, stop.clone());
+        assert_eq!(f.next(), Some(1.0));
+        stop.store(true, Ordering::Relaxed);
+        let rest: Vec<f32> = f.collect();
+        assert_eq!(rest, vec![1.0, 0.75, 0.5, 0.25], "4 échantillons de fondu puis fin");
+    }
+
+    #[test]
+    fn stop_without_fade_cuts_immediately() {
+        let stop = Arc::new(AtomicBool::new(true));
+        assert_eq!(fader(100, 0, 0, None, stop).count(), 0);
     }
 }

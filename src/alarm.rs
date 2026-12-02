@@ -285,6 +285,7 @@ mod tests {
             alarm_armed_at_ms: Some(now_ms() - 6 * 60_000),
 
             shortcut_key: None,
+            repeat_mode: None,
 
         };
 

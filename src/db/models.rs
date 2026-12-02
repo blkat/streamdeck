@@ -76,6 +76,8 @@ pub struct Slot {
     pub alarm_armed_at_ms: Option<i64>,
     /// Code touche physique winit (`KeyQ`, …) ; `None` = raccourci par défaut de la cellule.
     pub shortcut_key: Option<String>,
+    /// Touche Son, rappui pendant la lecture : `restart` | `overlap` | `toggle` ; `None` = réglage général.
+    pub repeat_mode: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -11,7 +11,97 @@ use std::time::Duration;
 struct PlayingSink {
     /// Volume hors volume global (son × touche × gain), pour réappliquer le global en direct.
     base_volume: f32,
+    /// Touche qui a lancé ce son (`page:ligne:colonne`), pour gérer le rappui.
+    tag: Option<String>,
     sink: Sink,
+}
+
+/// Que faire quand on rappuie sur une touche Son pendant que son son joue.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepeatMode {
+    /// Suit le réglage général (Réglages → Audio).
+    Default,
+    /// Le son repart du début.
+    Restart,
+    /// Un nouveau son démarre par-dessus.
+    Overlap,
+    /// Rappuyer arrête le son.
+    Toggle,
+}
+
+impl RepeatMode {
+    pub fn from_setting(s: Option<&str>) -> Self {
+        match s.map(str::trim) {
+            Some("restart") => Self::Restart,
+            Some("overlap") => Self::Overlap,
+            Some("toggle") => Self::Toggle,
+            _ => Self::Default,
+        }
+    }
+
+    /// Valeur enregistrée en base (`None` = réglage général).
+    pub fn as_setting(self) -> Option<&'static str> {
+        match self {
+            Self::Default => None,
+            Self::Restart => Some("restart"),
+            Self::Overlap => Some("overlap"),
+            Self::Toggle => Some("toggle"),
+        }
+    }
+}
+
+/// Résultat d'un appui sur une touche Son.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlayOutcome {
+    /// Le son démarre (durée totale si connue).
+    Started(Option<Duration>),
+    /// Mode « Arrêter » : le son de cette touche jouait, il vient d'être coupé.
+    Stopped,
+}
+
+/// Décide quels sons en cours couper avant de lancer celui de `tag`.
+/// `None` = ne rien lancer (rappui en mode Arrêter : couper les sons de la touche).
+fn plan_playback(
+    playing: &[Option<&str>],
+    tag: Option<&str>,
+    repeat: RepeatMode,
+    policy: &AudioPolicy,
+    max_channels: u32,
+) -> Option<Vec<bool>> {
+    let same = |t: &Option<&str>| tag.is_some() && *t == tag;
+    if repeat == RepeatMode::Toggle && playing.iter().any(same) {
+        return None;
+    }
+    let by_policy = matches!(policy, AudioPolicy::StopPrevious);
+    let mut stop: Vec<bool> = playing
+        .iter()
+        .map(|t| {
+            if same(t) {
+                match repeat {
+                    RepeatMode::Restart | RepeatMode::Toggle => true,
+                    RepeatMode::Overlap => false,
+                    RepeatMode::Default => by_policy,
+                }
+            } else {
+                by_policy
+            }
+        })
+        .collect();
+    if matches!(policy, AudioPolicy::Limited) {
+        // Garder au plus max-1 sons pour laisser la place au nouveau (les plus anciens partent).
+        let max = max_channels.max(1) as usize;
+        let mut kept = stop.iter().filter(|s| !**s).count();
+        for s in stop.iter_mut() {
+            if kept < max {
+                break;
+            }
+            if !*s {
+                *s = true;
+                kept -= 1;
+            }
+        }
+    }
+    Some(stop)
 }
 
 pub struct AudioEngine {
@@ -146,6 +236,34 @@ impl AudioEngine {
         loudness_gain_db: f32,
         slot_vol: f32,
     ) -> Result<Option<Duration>> {
+        match self.play_key(file_path, sound_vol, loudness_gain_db, slot_vol, None, RepeatMode::Default)? {
+            PlayOutcome::Started(total) => Ok(total),
+            PlayOutcome::Stopped => Ok(None),
+        }
+    }
+
+    /// Joue le son d'une touche (`tag`), en tenant compte de son comportement au rappui.
+    pub fn play_key(
+        &self,
+        file_path: &str,
+        sound_vol: f32,
+        loudness_gain_db: f32,
+        slot_vol: f32,
+        tag: Option<&str>,
+        repeat: RepeatMode,
+    ) -> Result<PlayOutcome> {
+        {
+            let mut sinks = self.sinks.lock().unwrap();
+            Self::prune_finished(&mut sinks);
+            let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
+            if plan_playback(&tags, tag, repeat, &self.policy, self.max_channels).is_none() {
+                for s in sinks.iter().filter(|s| s.tag.as_deref() == tag) {
+                    s.sink.stop();
+                }
+                Self::prune_finished(&mut sinks);
+                return Ok(PlayOutcome::Stopped);
+            }
+        }
         let path = if Path::new(file_path).is_absolute() {
             Path::new(file_path).to_path_buf()
         } else {
@@ -159,29 +277,28 @@ impl AudioEngine {
 
         let mut sinks = self.sinks.lock().unwrap();
         Self::prune_finished(&mut sinks);
-
-        match self.policy {
-            AudioPolicy::StopPrevious => {
-                for s in sinks.drain(..) {
-                    s.sink.stop();
-                }
+        let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
+        let stop = plan_playback(&tags, tag, repeat, &self.policy, self.max_channels)
+            .unwrap_or_else(|| vec![false; tags.len()]);
+        let mut i = 0;
+        sinks.retain(|s| {
+            let keep = !stop[i];
+            i += 1;
+            if !keep {
+                s.sink.stop();
             }
-            AudioPolicy::Limited => {
-                while sinks.len() >= self.max_channels as usize {
-                    if let Some(old) = sinks.first() {
-                        let _ = old.sink.stop();
-                    }
-                    sinks.remove(0);
-                }
-            }
-            AudioPolicy::Overlap => {}
-        }
+            keep
+        });
 
         let sink = Sink::try_new(&self.handle).context("create sink")?;
         sink.set_volume(vol);
         sink.append(source);
-        sinks.push(PlayingSink { sink, base_volume });
-        Ok(total)
+        sinks.push(PlayingSink {
+            sink,
+            base_volume,
+            tag: tag.map(str::to_string),
+        });
+        Ok(PlayOutcome::Started(total))
     }
 
     pub fn play_file_segment(&self, path: &Path, start_sec: f64, end_sec: f64) -> Result<()> {
@@ -197,9 +314,58 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.handle).context("create clip preview sink")?;
         sink.set_volume(self.global_volume);
         sink.append(clipped);
-        self.sinks.lock().unwrap().push(PlayingSink { sink, base_volume: 1.0 });
+        self.sinks.lock().unwrap().push(PlayingSink { sink, base_volume: 1.0, tag: None });
         Ok(())
     }
 }
 
 pub type SharedAudioEngine = Arc<Mutex<AudioEngine>>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use AudioPolicy as P;
+    use RepeatMode as R;
+
+    const A: Option<&str> = Some("1:0:0");
+    const B: Option<&str> = Some("1:0:1");
+
+    #[test]
+    fn restart_stops_only_the_same_key() {
+        // Réglage général « superposer » : rappui en mode Recommencer coupe seulement ce son.
+        assert_eq!(plan_playback(&[A, B], A, R::Restart, &P::Overlap, 3), Some(vec![true, false]));
+    }
+
+    #[test]
+    fn overlap_keeps_same_key_even_if_general_setting_replaces() {
+        // Réglage général « remplacer » : les autres sons s'arrêtent, mais pas celui de la touche.
+        assert_eq!(plan_playback(&[A, B], A, R::Overlap, &P::StopPrevious, 3), Some(vec![false, true]));
+    }
+
+    #[test]
+    fn toggle_stops_when_playing_and_plays_otherwise() {
+        assert_eq!(plan_playback(&[A], A, R::Toggle, &P::Overlap, 3), None);
+        assert_eq!(plan_playback(&[B], A, R::Toggle, &P::Overlap, 3), Some(vec![false]));
+    }
+
+    #[test]
+    fn default_follows_general_setting() {
+        assert_eq!(plan_playback(&[A, B], A, R::Default, &P::StopPrevious, 3), Some(vec![true, true]));
+        assert_eq!(plan_playback(&[A, B], A, R::Default, &P::Overlap, 3), Some(vec![false, false]));
+    }
+
+    #[test]
+    fn limited_drops_oldest_to_make_room() {
+        assert_eq!(
+            plan_playback(&[A, B, None], Some("x"), R::Default, &P::Limited, 3),
+            Some(vec![true, false, false])
+        );
+    }
+
+    #[test]
+    fn repeat_mode_round_trip() {
+        for m in [R::Default, R::Restart, R::Overlap, R::Toggle] {
+            assert_eq!(RepeatMode::from_setting(m.as_setting()), m);
+        }
+    }
+}

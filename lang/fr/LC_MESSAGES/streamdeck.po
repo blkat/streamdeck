@@ -705,3 +705,27 @@ msgstr "Lignes"
 
 msgid "{} keys. If you shrink the grid, keys outside it are hidden, not deleted: they come back when you enlarge it. Keyboard letters cover the first 4 rows × 10 columns."
 msgstr "{} touches. Si vous réduisez la grille, les touches hors cadre sont masquées, pas supprimées : elles reviennent si vous l'agrandissez. Les lettres du clavier couvrent les 4 premières lignes × 10 colonnes."
+
+msgid "If you press again while it plays"
+msgstr "Si on rappuie pendant la lecture"
+
+msgid "General setting"
+msgstr "Réglage général"
+
+msgid "Restart"
+msgstr "Recommencer"
+
+msgid "The sound starts again from the beginning."
+msgstr "Le son repart du début."
+
+msgid "A new copy plays on top of the one already playing."
+msgstr "Un nouveau son démarre par-dessus celui qui joue."
+
+msgid "Pressing again stops the sound — handy for music."
+msgstr "Rappuyer arrête le son — pratique pour une musique."
+
+msgid "Follows Settings → Audio → If a sound is already playing."
+msgstr "Suit Réglages → Audio → Si un son joue déjà."
+
+msgid "Stop it"
+msgstr "Arrêter"

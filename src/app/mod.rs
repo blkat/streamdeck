@@ -1051,7 +1051,9 @@ impl Application {
                         .clone()
                         .filter(|l| !l.trim().is_empty())
                         .unwrap_or_else(|| sound.title.clone());
-                    self.play_sound(&sound, slot.slot_volume, &title)?;
+                    let key = format!("{}:{}:{}", slot.page_id, slot.row, slot.col);
+                    let repeat = crate::audio::RepeatMode::from_setting(slot.repeat_mode.as_deref());
+                    self.play_sound_for_key(&sound, slot.slot_volume, &title, Some(&key), repeat)?;
                 }
             }
             SlotKind::Alarm => {
@@ -1113,12 +1115,39 @@ impl Application {
 
     /// Joue un son et affiche son nom + progression dans la barre de lecture.
     fn play_sound(&self, sound: &crate::db::Sound, slot_volume: f32, title: &str) -> Result<()> {
-        let total = self.audio.lock().unwrap().play_file(
+        self.play_sound_for_key(sound, slot_volume, title, None, crate::audio::RepeatMode::Default)
+    }
+
+    /// Joue le son d'une touche ; `key` identifie la touche pour son comportement au rappui
+    /// (recommencer, superposer ou arrêter).
+    fn play_sound_for_key(
+        &self,
+        sound: &crate::db::Sound,
+        slot_volume: f32,
+        title: &str,
+        key: Option<&str>,
+        repeat: crate::audio::RepeatMode,
+    ) -> Result<()> {
+        let outcome = self.audio.lock().unwrap().play_key(
             &sound.file_path,
             sound.volume_linear,
             sound.loudness_gain_db,
             slot_volume,
+            key,
+            repeat,
         )?;
+        let total = match outcome {
+            crate::audio::PlayOutcome::Started(total) => total,
+            crate::audio::PlayOutcome::Stopped => {
+                // Mode « Arrêter » : la barre de lecture se vide si plus rien ne joue.
+                if !self.audio.lock().unwrap().is_playing() {
+                    self.playback_timer.stop();
+                    self.ui.set_now_playing(SharedString::new());
+                    self.ui.set_playback_progress(0.0);
+                }
+                return Ok(());
+            }
+        };
         let total = total.or_else(|| {
             sound
                 .duration_ms
@@ -1463,6 +1492,13 @@ impl Application {
                         .set_slot_editor_shortcut_error(conflict.message().into());
                     return Ok(());
                 }
+            },
+            repeat_mode: if kind == SlotKind::Sound {
+                crate::audio::RepeatMode::from_setting(Some(self.ui.get_slot_editor_repeat_mode().as_str()))
+                    .as_setting()
+                    .map(str::to_string)
+            } else {
+                None
             },
         };
         self.repo.upsert_slot(&slot)?;
@@ -2350,6 +2386,9 @@ impl Application {
         self.sync_slot_editor_icon_preview();
         self.sync_slot_editor_photo_preview();
         self.sync_slot_editor_sound(slot.and_then(|s| s.sound_id))?;
+        self.ui.set_slot_editor_repeat_mode(SharedString::from(
+            slot.and_then(|s| s.repeat_mode.as_deref()).unwrap_or("default"),
+        ));
         if let Some(s) = slot {
             if s.kind == SlotKind::Alarm {
                 let mode = if is_timer_mode(&s.alarm_mode) {
@@ -3028,6 +3067,7 @@ impl Application {
             alarm_armed: false,
             alarm_armed_at_ms: None,
             shortcut_key: None,
+            repeat_mode: None,
         };
         self.trigger_alarm(&slot);
         Ok(())

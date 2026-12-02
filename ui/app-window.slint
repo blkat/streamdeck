@@ -66,6 +66,7 @@ export component AppWindow inherits Window {
     in-out property <string> library-query: "";
     in-out property <int> library-confirm-delete-id: -1;
     in-out property <int> slot-editor-sound-id: -1;
+    in-out property <string> slot-editor-repeat-mode: "default";
 
     in-out property <string> capture-state: "idle";
     in-out property <string> capture-timer: "00:00";
@@ -301,6 +302,7 @@ export component AppWindow inherits Window {
         label <=> root.slot-editor-label;
         sound-title: root.slot-editor-sound-title;
         sound-id: root.slot-editor-sound-id;
+        repeat-mode <=> root.slot-editor-repeat-mode;
         appearance <=> root.slot-editor-appearance;
         color-brush: root.slot-editor-color-brush;
         icon-name: root.slot-editor-icon;

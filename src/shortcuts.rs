@@ -287,6 +287,7 @@ mod tests {
             alarm_armed: false,
             alarm_armed_at_ms: None,
             shortcut_key: None,
+            repeat_mode: None,
         }
     }
 

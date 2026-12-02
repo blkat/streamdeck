@@ -163,6 +163,15 @@ impl DbRepository {
         Ok(n > 0)
     }
 
+    pub fn slots_have_column(&self, name: &str) -> Result<bool> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('slots') WHERE name = ?1",
+            params![name],
+            |r| r.get(0),
+        )?;
+        Ok(n > 0)
+    }
+
     pub fn slots_have_shortcut_key(&self) -> Result<bool> {
         let n: i64 = self.conn.query_row(
             "SELECT COUNT(*) FROM pragma_table_info('slots') WHERE name = 'shortcut_key'",
@@ -250,10 +259,11 @@ impl DbRepository {
             alarm_armed_at_ms: r.get(16).ok(),
             slot_appearance: r.get::<_, String>(17).unwrap_or_else(|_| "color".to_string()),
             shortcut_key: r.get(18).ok(),
+            repeat_mode: r.get(19).ok().flatten(),
         })
     }
 
-    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key";
+    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode";
 
     pub fn list_slots(&self, page_id: i64) -> Result<Vec<Slot>> {
         let mut stmt = self.conn.prepare(&format!(
@@ -282,8 +292,8 @@ impl DbRepository {
 
     pub fn upsert_slot(&self, slot: &Slot) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
              ON CONFLICT(page_id, row, col) DO UPDATE SET
                kind=excluded.kind, label=excluded.label, image_path=excluded.image_path,
                sound_id=excluded.sound_id, child_page_id=excluded.child_page_id,
@@ -296,7 +306,8 @@ impl DbRepository {
                alarm_armed=excluded.alarm_armed,
                alarm_armed_at_ms=excluded.alarm_armed_at_ms,
                slot_appearance=excluded.slot_appearance,
-               shortcut_key=excluded.shortcut_key",
+               shortcut_key=excluded.shortcut_key,
+               repeat_mode=excluded.repeat_mode",
             params![
                 slot.page_id,
                 slot.row,
@@ -317,6 +328,7 @@ impl DbRepository {
                 slot.alarm_armed_at_ms,
                 slot.slot_appearance,
                 slot.shortcut_key,
+                slot.repeat_mode,
             ],
         )?;
         Ok(())

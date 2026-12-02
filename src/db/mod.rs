@@ -19,6 +19,7 @@ const MIGRATION_008: &str = include_str!("../../migrations/008_script_shell.sql"
 const MIGRATION_009: &str = include_str!("../../migrations/009_slot_shortcut.sql");
 const MIGRATION_010: &str = include_str!("../../migrations/010_ui_language.sql");
 const MIGRATION_011: &str = include_str!("../../migrations/011_free_grid_size.sql");
+const MIGRATION_012: &str = include_str!("../../migrations/012_slot_repeat_mode.sql");
 
 fn load_migration_001(paths: &AppPaths) -> Result<String> {
     let migration_path = paths.base.join("migrations").join("001_init.sql");
@@ -104,6 +105,14 @@ pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
     if !repo.is_migration_applied(11)? {
         repo.migrate(MIGRATION_011)?;
         repo.mark_migration_applied(11)?;
+    }
+
+    // Comportement d'une touche Son quand on rappuie pendant la lecture.
+    if !repo.is_migration_applied(12)? {
+        if !repo.slots_have_column("repeat_mode")? {
+            repo.migrate(MIGRATION_012)?;
+        }
+        repo.mark_migration_applied(12)?;
     }
 
     repo.ensure_root_page()?;

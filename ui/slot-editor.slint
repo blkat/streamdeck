@@ -66,6 +66,7 @@ export component SlotEditor inherits Rectangle {
     in-out property <string> label;
     in property <string> sound-title;
     in property <int> sound-id: -1;
+    in-out property <string> repeat-mode: "default";
     in-out property <string> appearance: "color";
     in property <brush> color-brush;
     in property <string> icon-name;
@@ -238,6 +239,26 @@ export component SlotEditor inherits Rectangle {
                             pick(id) => { root.sound-pick(id); }
                             play(id) => { root.sound-play(id); }
                             import-file => { root.sound-import(); }
+                        }
+                        FieldLabel { text: @tr("If you press again while it plays"); }
+                        HorizontalLayout {
+                            alignment: start;
+                            Segmented {
+                                options: [@tr("General setting"), @tr("Restart"), @tr("Layer"), @tr("Stop it")];
+                                index: root.repeat-mode == "restart" ? 1 : root.repeat-mode == "overlap" ? 2 : root.repeat-mode == "toggle" ? 3 : 0;
+                                selected(i) => {
+                                    root.repeat-mode = i == 1 ? "restart" : i == 2 ? "overlap" : i == 3 ? "toggle" : "default";
+                                }
+                            }
+                        }
+                        Text {
+                            text: root.repeat-mode == "restart" ? @tr("The sound starts again from the beginning.")
+                                : root.repeat-mode == "overlap" ? @tr("A new copy plays on top of the one already playing.")
+                                : root.repeat-mode == "toggle" ? @tr("Pressing again stops the sound — handy for music.")
+                                : @tr("Follows Settings → Audio → If a sound is already playing.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
                         }
                     }
 

@@ -139,7 +139,7 @@ export component SlotEditor inherits Rectangle {
                         width: 96px;
                         height: 96px;
                         SoundButton {
-                            label: root.kind == "empty" ? "" : root.label;
+                            label: root.label;
                             kind-type: root.kind;
                             bg-color: root.color-brush;
                             use-slot-photo: root.kind != "empty" && root.appearance == "image";
@@ -155,7 +155,11 @@ export component SlotEditor inherits Rectangle {
                     text: @tr("Empty");
                     icon: @image-url("icons/ui/circle-off.svg");
                     selected: root.kind == "empty";
-                    clicked => { root.set-kind("empty"); }
+                    clicked => {
+                        // Vider la touche efface aussi son nom (on peut en retaper un : étiquette).
+                        if (root.kind != "empty") { root.label = ""; }
+                        root.set-kind("empty");
+                    }
                 }
                 NavItem {
                     text: @tr("Sound");
@@ -199,34 +203,58 @@ export component SlotEditor inherits Rectangle {
                 drag => { root.drag(); }
             }
 
+            // Nom de la touche : toujours visible, quel que soit le type (hors défilement).
+            VerticalLayout {
+                vertical-stretch: 0;
+                padding-left: Theme.sp-4;
+                padding-right: Theme.sp-4;
+                padding-top: Theme.sp-3;
+                padding-bottom: Theme.sp-2;
+                spacing: 6px;
+                FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.label;
+                        placeholder-text: root.kind == "folder" ? @tr("Music")
+                            : root.kind == "empty" ? @tr("No name")
+                            : @tr("Applause");
+                    }
+                    if root.label != "": VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            icon: @image-url("icons/ui/x.svg");
+                            clicked => { root.label = ""; }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: 1px;
+                    background: Theme.border;
+                }
+            }
+
             ScrollView {
                 vertical-stretch: 1;
                 VerticalLayout {
                     padding: Theme.sp-4;
-                    padding-top: Theme.sp-3;
+                    padding-top: Theme.sp-2;
                     spacing: Theme.sp-3;
                     alignment: start;
 
                     if root.kind == "empty": Text {
-                        text: @tr("This key does nothing. Choose a type on the left to give it an action.");
+                        text: @tr("This key does nothing. Choose a type on the left to give it an action. A name alone turns it into a label.");
                         color: Theme.text-2;
                         font-size: Theme.font-md;
                         wrap: word-wrap;
                     }
 
-                    if root.kind != "empty": VerticalLayout {
-                        spacing: 6px;
-                        FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
-                        LineEdit {
-                            text <=> root.label;
-                            placeholder-text: root.kind == "folder" ? @tr("Music") : @tr("Applause");
-                        }
-                        if root.kind == "folder": Text {
-                            text: @tr("Saving creates the sub-menu. In play mode, click the key to open it.");
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
-                        }
+                    if root.kind == "folder": Text {
+                        text: @tr("Saving creates the sub-menu. In play mode, click the key to open it.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
                     }
 
                     // ===== Son =====

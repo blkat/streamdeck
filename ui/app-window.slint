@@ -565,6 +565,7 @@ export component AppWindow inherits Window {
         ytdlp-updating: root.settings-ytdlp-updating;
         update-ytdlp => { root.settings-update-ytdlp(); }
         profiles: root.profiles;
+        profile-name: root.active-profile-name;
         profile-confirm-delete <=> root.profile-confirm-delete;
         profile-use(id) => { root.profile-switch(id); }
         profile-rename(id, n) => { root.profile-rename(id, n); }

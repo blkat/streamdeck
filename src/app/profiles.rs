@@ -40,10 +40,14 @@ impl Application {
         if !self.repo.list_root_pages()?.iter().any(|p| p.id == id) {
             return Ok(());
         }
+        let get = |k: &str| self.repo.get_setting(k).ok().flatten().unwrap_or_default();
+        let before = (get("output_device"), get("second_output_device"));
         self.root_id.set(id);
+        self.repo.set_profile_scope(Some(id));
         *self.nav.borrow_mut() = Navigation::new(id);
         self.repo.set_setting("active_profile", &id.to_string())?;
         self.ui.set_show_profile_menu(false);
+        self.apply_profile_settings(before);
         self.refresh_profiles_ui();
         self.refresh_grid()?;
         let name = self.repo.get_page(id)?.name;
@@ -52,6 +56,55 @@ impl Application {
             &format!("Profil : {name}"),
         )));
         Ok(())
+    }
+
+    /// Applique les réglages du profil qui vient de devenir actif : grille, raccourcis,
+    /// lecture, sorties audio, fenêtre. `before` = sorties (principale, deuxième) du profil
+    /// précédent, pour ne rouvrir les périphériques que s'ils changent.
+    fn apply_profile_settings(&self, before: (String, String)) {
+        self.load_grid_layout();
+        self.load_grid_shortcuts_setting();
+
+        let policy = self.repo.audio_policy().unwrap_or(crate::db::AudioPolicy::StopPrevious);
+        let max_ch: u32 = self
+            .repo
+            .get_setting("max_channels")
+            .ok()
+            .flatten()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(3);
+        let vol = self.repo.global_volume().unwrap_or(0.7);
+        let main = self.repo.get_setting("output_device").ok().flatten().unwrap_or_default();
+        let second = self.repo.get_setting("second_output_device").ok().flatten().unwrap_or_default();
+        if let Ok(mut audio) = self.audio.lock() {
+            audio.set_policy(policy, max_ch);
+            audio.set_global_volume(vol);
+            if main != before.0 {
+                match audio.set_output_device(&main) {
+                    Ok(Some(w)) => self.show_error(crate::i18n::tr(
+                        &format!("Audio output: {w}"),
+                        &format!("Sortie audio : {w}"),
+                    )),
+                    Ok(None) => {}
+                    Err(e) => self.show_error(format!("{e:#}")),
+                }
+            }
+        }
+        self.ui.set_global_volume(vol);
+        *self.volume_before_mute.borrow_mut() = vol;
+        if main != before.0 || second != before.1 {
+            self.apply_second_output();
+        } else if let Ok(mut audio) = self.audio.lock() {
+            audio.set_second_volume(self.second_output_volume());
+        }
+        self.apply_always_on_top_setting();
+
+        if self.ui.get_show_settings() {
+            // Réglages ouverts (Réglages → Profils → Utiliser) : on montre ceux du nouveau profil.
+            self.populate_settings_ui();
+        } else if self.top_utility_modal().is_none() {
+            self.apply_compact_window_size();
+        }
     }
 
     /// Nouveau profil vide (« Profil 2 », « Profil 3 »…), qui devient actif.
@@ -76,6 +129,8 @@ impl Application {
             name = format!("{base} {n}");
         }
         let id = self.repo.create_root_page(&name)?;
+        // Le nouveau profil part des réglages du profil actuel ; on les change ensuite.
+        self.repo.copy_profile_settings(self.root_id.get(), id)?;
         self.switch_profile(id)
     }
 
@@ -101,6 +156,7 @@ impl Application {
         }
         let name = pages.iter().find(|p| p.id == id).map(|p| p.name.clone()).unwrap_or_default();
         self.repo.delete_page_tree(id)?;
+        self.repo.delete_profile_settings(id)?;
         if self.root_id.get() == id {
             let next = self.repo.list_root_pages()?.first().map(|p| p.id);
             if let Some(next) = next {

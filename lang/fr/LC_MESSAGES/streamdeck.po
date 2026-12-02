@@ -810,3 +810,18 @@ msgstr "Utiliser"
 
 msgid "Volume of this key: {}%"
 msgstr "Volume de cette touche : {} %"
+
+msgid "This key does nothing. Choose a type on the left to give it an action. A name alone turns it into a label."
+msgstr "Cette touche ne fait rien. Choisissez un type à gauche pour lui donner une action. Avec seulement un nom, elle sert d'étiquette."
+
+msgid "No name"
+msgstr "Sans nom"
+
+msgid "These settings apply to the profile « {} » only."
+msgstr "Ces réglages ne valent que pour le profil « {} »."
+
+msgid "« Keep on top » applies to the profile « {} » only. The language is shared by all profiles."
+msgstr "« Toujours au premier plan » ne vaut que pour le profil « {} ». La langue est commune à tous les profils."
+
+msgid "Shared by all profiles."
+msgstr "Commun à tous les profils."

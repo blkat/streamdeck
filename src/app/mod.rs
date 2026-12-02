@@ -121,6 +121,7 @@ pub fn run() -> Result<()> {
         .filter(|id| repo.list_root_pages().map(|p| p.iter().any(|p| p.id == *id)).unwrap_or(false))
         .map(Ok)
         .unwrap_or_else(|| repo.root_page_id())?;
+    repo.set_profile_scope(Some(root_id));
     let nav = RefCell::new(Navigation::new(root_id));
 
     let policy = repo.audio_policy()?;

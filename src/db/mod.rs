@@ -221,6 +221,33 @@ mod tests {
     }
 
     #[test]
+    fn profile_settings_are_separate_and_inherit_common_values() {
+        let (_d, repo) = test_repo();
+        // Valeur d'avant les profils : sert de base à tous.
+        repo.set_setting("show_home_key", "1").unwrap();
+        repo.set_setting("ui_language", "fr").unwrap();
+        let a = repo.root_page_id().unwrap();
+        let b = repo.create_root_page("Stream").unwrap();
+
+        repo.set_profile_scope(Some(a));
+        repo.set_setting("show_home_key", "0").unwrap();
+        repo.set_setting("ui_language", "en").unwrap(); // commun à tous
+        assert_eq!(repo.get_setting("show_home_key").unwrap().as_deref(), Some("0"));
+
+        repo.set_profile_scope(Some(b));
+        assert_eq!(repo.get_setting("show_home_key").unwrap().as_deref(), Some("1"), "B hérite de la base");
+        assert_eq!(repo.get_setting("ui_language").unwrap().as_deref(), Some("en"));
+
+        // Un nouveau profil reprend les réglages du profil d'où on le crée.
+        let c = repo.create_root_page("Jeu").unwrap();
+        repo.copy_profile_settings(a, c).unwrap();
+        repo.set_profile_scope(Some(c));
+        assert_eq!(repo.get_setting("show_home_key").unwrap().as_deref(), Some("0"));
+        repo.delete_profile_settings(c).unwrap();
+        assert_eq!(repo.get_setting("show_home_key").unwrap().as_deref(), Some("1"));
+    }
+
+    #[test]
     fn profiles_are_root_pages_and_delete_cascades() {
         let (_d, repo) = test_repo();
         let p = repo.create_root_page("Stream").unwrap();

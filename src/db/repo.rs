@@ -1,17 +1,83 @@
 use super::models::{AudioPolicy, Page, Slot, SlotKind, Sound};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
+use std::cell::Cell;
 use std::path::Path;
 
 pub struct DbRepository {
     conn: Connection,
+    /// Profil actif : les réglages de `PROFILE_SETTINGS` sont lus et écrits pour lui seul.
+    profile: Cell<Option<i64>>,
+}
+
+/// Réglages propres à chaque profil (deck). Les autres (langue, normalisation, capture,
+/// interpréteurs…) sont communs à tous les profils.
+pub const PROFILE_SETTINGS: &[&str] = &[
+    "grid_rows",
+    "grid_cols",
+    "show_home_key",
+    "show_back_key",
+    "grid_shortcuts_enabled",
+    "show_shortcut_labels",
+    "global_hotkeys_enabled",
+    "global_hotkeys_modifiers",
+    "audio_policy",
+    "max_channels",
+    "global_volume",
+    "output_device",
+    "second_output_device",
+    "second_output_volume",
+    "always_on_top",
+];
+
+fn profile_key(profile: i64, key: &str) -> String {
+    format!("profile.{profile}.{key}")
 }
 
 impl DbRepository {
     pub fn open(db_path: &Path) -> Result<Self> {
         let conn = Connection::open(db_path).context("open database")?;
         conn.execute_batch("PRAGMA foreign_keys = ON;")?;
-        Ok(Self { conn })
+        Ok(Self { conn, profile: Cell::new(None) })
+    }
+
+    /// Choisit le profil dont on lit / écrit les réglages propres.
+    pub fn set_profile_scope(&self, profile: Option<i64>) {
+        self.profile.set(profile);
+    }
+
+    fn scoped_key(&self, key: &str) -> Option<String> {
+        let p = self.profile.get()?;
+        PROFILE_SETTINGS.contains(&key).then(|| profile_key(p, key))
+    }
+
+    /// Recopie les réglages en vigueur d'un profil vers un autre (nouveau profil).
+    pub fn copy_profile_settings(&self, from: i64, to: i64) -> Result<()> {
+        let saved = self.profile.get();
+        self.profile.set(Some(from));
+        let values: Vec<(&str, Option<String>)> = PROFILE_SETTINGS
+            .iter()
+            .map(|k| Ok((*k, self.get_setting(k)?)))
+            .collect::<Result<_>>()?;
+        self.profile.set(saved);
+        for (k, v) in values {
+            if let Some(v) = v {
+                self.conn.execute(
+                    "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                     ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    params![profile_key(to, k), v],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn delete_profile_settings(&self, profile: i64) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM settings WHERE key LIKE ?1",
+            params![format!("profile.{profile}.%")],
+        )?;
+        Ok(())
     }
 
     pub fn migrate(&self, sql: &str) -> Result<()> {
@@ -535,7 +601,18 @@ impl DbRepository {
             )?)
     }
 
+    /// Réglage : pour un réglage de profil, la valeur du profil actif,
+    /// sinon la valeur commune (héritée des versions sans profils).
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
+        if let Some(scoped) = self.scoped_key(key) {
+            if let Some(v) = self.get_raw_setting(&scoped)? {
+                return Ok(Some(v));
+            }
+        }
+        self.get_raw_setting(key)
+    }
+
+    fn get_raw_setting(&self, key: &str) -> Result<Option<String>> {
         let mut stmt = self
             .conn
             .prepare("SELECT value FROM settings WHERE key = ?1")?;
@@ -548,6 +625,7 @@ impl DbRepository {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        let key = self.scoped_key(key).unwrap_or_else(|| key.to_string());
         self.conn.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",

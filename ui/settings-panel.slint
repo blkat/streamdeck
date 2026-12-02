@@ -22,6 +22,8 @@ export component SettingsPanel inherits Rectangle {
     // Grille
     // Profils
     in property <[ProfileItem]> profiles;
+    in property <string> profile-name;
+    in property <bool> multi-profile: root.profiles.length > 1;
     in-out property <int> profile-confirm-delete: -1;
     callback profile-use(int);
     callback profile-rename(int, string);
@@ -212,6 +214,39 @@ export component SettingsPanel inherits Rectangle {
                     padding-bottom: Theme.sp-4;
                     alignment: start;
 
+                    // Avec plusieurs profils : dire si la section vaut pour le profil actif ou pour tous.
+                    if root.multi-profile && root.section != "profiles": Rectangle {
+                        private property <bool> own: root.section == "audio" || root.section == "grid"
+                            || root.section == "shortcuts" || root.section == "window";
+                        border-radius: Theme.radius-sm;
+                        background: own ? Theme.accent.with-alpha(0.12) : Theme.surface-1;
+                        HorizontalLayout {
+                            padding: Theme.sp-2;
+                            padding-left: Theme.sp-3;
+                            spacing: Theme.sp-2;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    source: @image-url("icons/ui/layers.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    colorize: own ? Theme.accent : Theme.text-3;
+                                }
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                wrap: word-wrap;
+                                font-size: Theme.font-xs;
+                                color: Theme.text-2;
+                                vertical-alignment: center;
+                                text: root.section == "window"
+                                    ? @tr("« Keep on top » applies to the profile « {} » only. The language is shared by all profiles.", root.profile-name)
+                                    : own ? @tr("These settings apply to the profile « {} » only.", root.profile-name)
+                                    : @tr("Shared by all profiles.");
+                            }
+                        }
+                    }
+
                     // ===== Audio =====
                     if root.section == "audio": VerticalLayout {
                         SettingRow {
@@ -273,6 +308,7 @@ export component SettingsPanel inherits Rectangle {
                         }
                         if root.policy-index == 2: SettingRow {
                             label: @tr("Sounds at once");
+                            last: true;
                             Stepper {
                                 value: root.max-channels.to-float();
                                 minimum: 1;
@@ -283,6 +319,10 @@ export component SettingsPanel inherits Rectangle {
                                 }
                             }
                         }
+                    }
+
+                    // ===== Sons =====
+                    if root.section == "sounds": VerticalLayout {
                         SettingRow {
                             label: @tr("Volume of added sounds");
                             hint: root.lufs-index == -1
@@ -313,11 +353,8 @@ export component SettingsPanel inherits Rectangle {
                                 }
                             }
                         }
-                    }
-
-                    // ===== Sons =====
-                    if root.section == "sounds": VerticalLayout {
-                        padding-top: Theme.sp-1;
+                        VerticalLayout {
+                        padding-top: Theme.sp-3;
                         spacing: Theme.sp-2;
                         ActionCard {
                             title: @tr("Sound library");
@@ -342,6 +379,7 @@ export component SettingsPanel inherits Rectangle {
                             description: @tr("Get the audio of a video (YouTube…) and keep an extract.");
                             icon: @image-url("icons/ui/link.svg");
                             clicked => { root.open-url(); }
+                        }
                         }
                     }
 

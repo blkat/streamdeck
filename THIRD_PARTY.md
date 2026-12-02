@@ -23,7 +23,7 @@ cargo license
 
 Vérifier les licences des SVG dans `ui/icons/` avant redistribution commerciale.
 
-`ui/icons/ui/` (icônes de l'interface) : dessinées dans le style de [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna) ; le tracé de `settings.svg` en est repris.
+`ui/icons/ui/` et `ui/icons/keys/` (icônes de l’interface et des touches) : dessinées dans le style de [Tabler Icons](https://tabler.io/icons) (MIT, © Paweł Kuna) ; le tracé de `settings.svg` en est repris.
 
 ---
 

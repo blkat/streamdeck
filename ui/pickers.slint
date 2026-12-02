@@ -1,0 +1,292 @@
+import { Theme } from "theme.slint";
+import { IconButton, Button2, SlimSlider, FieldLabel } from "controls.slint";
+import { LineEdit } from "std-widgets.slint";
+
+export struct IconItem {
+    id: string,
+    icon: image,
+}
+
+export struct Swatch {
+    hex: string,
+    color: brush,
+}
+
+// Carte flottante commune aux sélecteurs (fond assombri, clic à côté = fermer).
+component PickerCard inherits Rectangle {
+    in property <string> title;
+    in property <length> card-width: 440px;
+    in property <length> card-height: 400px;
+    callback close();
+
+    width: 100%;
+    height: 100%;
+    background: #000000aa;
+    TouchArea { clicked => { root.close(); } }
+
+    card := Rectangle {
+        width: min(root.card-width, root.width - 24px);
+        height: min(root.card-height, root.height - 24px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.surface-1;
+        border-radius: Theme.radius-lg;
+        border-width: 1px;
+        border-color: Theme.border-strong;
+        drop-shadow-blur: 24px;
+        drop-shadow-color: #00000099;
+        // Avale les clics pour ne pas fermer en cliquant dans la carte.
+        TouchArea { }
+        VerticalLayout {
+            HorizontalLayout {
+                height: 48px;
+                padding-left: Theme.sp-4;
+                padding-right: Theme.sp-2;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: Theme.font-lg;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/ui/x.svg");
+                        clicked => { root.close(); }
+                    }
+                }
+            }
+            @children
+        }
+    }
+}
+
+// Choix d'une icône dans le catalogue (grille qui défile).
+export component IconPicker inherits Rectangle {
+    in property <[IconItem]> icons;
+    in property <string> selected;
+    callback pick(string);
+    callback close();
+
+    PickerCard {
+        title: @tr("Choose an icon");
+        card-width: 460px;
+        card-height: 420px;
+        close => { root.close(); }
+
+        flick := Flickable {
+            vertical-stretch: 1;
+            private property <length> cell: 52px;
+            private property <int> cols: max(1, floor((self.width - 24px) / self.cell));
+            viewport-height: ceil(root.icons.length / self.cols) * self.cell + 12px;
+            for item[i] in root.icons: Rectangle {
+                x: 12px + mod(i, flick.cols) * flick.cell;
+                y: floor(i / flick.cols) * flick.cell;
+                width: flick.cell - 6px;
+                height: flick.cell - 6px;
+                border-radius: Theme.radius;
+                background: item.id == root.selected ? Theme.accent
+                    : (t.has-hover ? Theme.surface-3 : Theme.surface-2);
+                Image {
+                    source: item.icon;
+                    width: 24px;
+                    height: 24px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                t := TouchArea { clicked => { root.pick(item.id); } }
+            }
+        }
+        HorizontalLayout {
+            padding: Theme.sp-3;
+            alignment: end;
+            Button2 {
+                text: @tr("No icon");
+                clicked => { root.pick(""); }
+            }
+        }
+    }
+}
+
+// Choix de la couleur : nuances (saturation × luminosité), teinte, palette, code hex,
+// et transparence. Les calculs HSV ↔ RGB sont faits côté Rust (callback `changed`).
+export component ColorPicker inherits Rectangle {
+    in-out property <float> hue: 0;        // 0..360
+    in-out property <float> sat: 1;        // 0..1
+    in-out property <float> val: 1;        // 0..1
+    in-out property <float> alpha: 1;      // 0..1
+    in property <brush> hue-color: red;    // teinte pure (fond du carré)
+    in property <brush> preview: red;      // couleur finale avec transparence
+    in property <brush> preview-solid: red;
+    in-out property <string> hex;
+    in property <[Swatch]> palette;
+    callback changed();
+    callback hex-entered(string);
+    callback swatch(string);
+    callback apply();
+    callback close();
+
+    PickerCard {
+        title: @tr("Key color");
+        card-width: 460px;
+        card-height: 420px;
+        close => { root.close(); }
+
+        HorizontalLayout {
+            padding-left: Theme.sp-4;
+            padding-right: Theme.sp-4;
+            spacing: Theme.sp-4;
+
+            // --- Carré de nuances + barre de teintes ---
+            VerticalLayout {
+                spacing: Theme.sp-2;
+                sv := Rectangle {
+                    width: 220px;
+                    height: 150px;
+                    border-radius: Theme.radius;
+                    clip: true;
+                    background: root.hue-color;
+                    Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
+                    Rectangle { background: @linear-gradient(180deg, #00000000 0%, #000000 100%); }
+                    Rectangle {
+                        width: 14px;
+                        height: 14px;
+                        border-radius: 7px;
+                        border-width: 2px;
+                        border-color: #ffffff;
+                        x: parent.width * root.sat - 7px;
+                        y: parent.height * (1 - root.val) - 7px;
+                    }
+                    sv-touch := TouchArea {
+                        function update() {
+                            root.sat = max(0, min(1, self.mouse-x / self.width));
+                            root.val = max(0, min(1, 1 - self.mouse-y / self.height));
+                            root.changed();
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { self.update(); }
+                        }
+                        moved => { if (self.pressed) { self.update(); } }
+                    }
+                }
+                Rectangle {
+                    width: 220px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: @linear-gradient(90deg, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%);
+                    Rectangle {
+                        width: 6px;
+                        height: 18px;
+                        y: -2px;
+                        x: parent.width * root.hue / 360 - 3px;
+                        border-radius: 3px;
+                        background: #ffffff;
+                        border-width: 1px;
+                        border-color: #00000066;
+                    }
+                    TouchArea {
+                        function update() {
+                            root.hue = max(0, min(359.9, self.mouse-x / self.width * 360));
+                            root.changed();
+                        }
+                        pointer-event(e) => {
+                            if (e.kind == PointerEventKind.down) { self.update(); }
+                        }
+                        moved => { if (self.pressed) { self.update(); } }
+                    }
+                }
+                FieldLabel { text: @tr("Transparency: {}%", Math.round((1 - root.alpha) * 100)); }
+                HorizontalLayout {
+                    width: 220px;
+                    SlimSlider {
+                        horizontal-stretch: 1;
+                        value: 1 - root.alpha;
+                        changed(v) => {
+                            root.alpha = 1 - v;
+                            root.changed();
+                        }
+                    }
+                }
+            }
+
+            // --- Aperçu + code ---
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Theme.sp-2;
+                FieldLabel { text: @tr("Preview"); }
+                // La touche est posée sur le fond de l'app : la transparence se voit telle quelle.
+                Rectangle {
+                    height: 96px;
+                    border-radius: Theme.radius;
+                    background: Theme.bg;
+                    Rectangle {
+                        width: 72px;
+                        height: 72px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.key-radius;
+                        background: root.preview;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Image {
+                            source: @image-url("icons/keys/music-note.svg");
+                            width: 26px;
+                            height: 26px;
+                            x: (parent.width - self.width) / 2;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+                FieldLabel { text: @tr("Hex code"); }
+                LineEdit {
+                    text <=> root.hex;
+                    accepted(t) => { root.hex-entered(t); }
+                    edited(t) => { root.hex-entered(t); }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+
+        // --- Palette ---
+        VerticalLayout {
+            padding-left: Theme.sp-4;
+            padding-right: Theme.sp-4;
+            padding-top: Theme.sp-3;
+            spacing: 6px;
+            FieldLabel { text: @tr("Palette"); }
+            HorizontalLayout {
+                spacing: 6px;
+                for c in root.palette: Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    border-radius: 6px;
+                    background: c.color;
+                    border-width: sw.has-hover ? 2px : 1px;
+                    border-color: sw.has-hover ? #ffffff : #ffffff22;
+                    sw := TouchArea { clicked => { root.swatch(c.hex); } }
+                }
+            }
+        }
+
+        Rectangle { vertical-stretch: 1; }
+
+        HorizontalLayout {
+            padding: Theme.sp-3;
+            spacing: Theme.sp-2;
+            alignment: end;
+            Button2 {
+                text: @tr("Cancel");
+                clicked => { root.close(); }
+            }
+            Button2 {
+                text: @tr("Apply");
+                variant: "primary";
+                has-icon: true;
+                icon: @image-url("icons/ui/check.svg");
+                clicked => { root.apply(); }
+            }
+        }
+    }
+}

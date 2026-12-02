@@ -9,7 +9,7 @@ use crate::alarm::{
     alarm_time_from_indices, indices_from_alarm_time, is_timer_mode, now_ms, AlarmFireTracker,
 };
 use crate::capture::{capture_source_label, CaptureSource, RecordingSession};
-use crate::color::{brush_from_rgb, hex_to_rgb, parse_hex, rgb_to_hex};
+use crate::color::{brush_from_rgb, parse_hex};
 use crate::icons::{is_catalog_icon_id, load_icon};
 use crate::slot_image::{
     delete_slot_image_file, image_library_label, import_slot_image_from_file,
@@ -183,6 +183,7 @@ pub fn run() -> Result<()> {
     wire_window_chrome(app.clone());
     wire_grid_shortcuts(app.clone());
     app.init_slot_editor_lists();
+    app.init_pickers();
     app.refresh_alarm_presets_ui()?;
     app.start_alarm_poll();
     app.refresh_grid()?;
@@ -503,7 +504,7 @@ fn wire_callbacks(app: Rc<Application>) {
         a.ui.set_slot_editor_kind("alarm".into());
         a.ui.set_slot_editor_color(NEUTRAL_SLOT_COLOR.into());
         a.sync_slot_editor_color_preview();
-        a.ui.set_slot_editor_icon("cloche".into());
+        a.ui.set_slot_editor_icon("alarm".into());
         a.sync_slot_editor_icon_preview();
         a.ui.set_slot_editor_alarm_mode("timer".into());
         let sid = a.editing_slot_sound_id();
@@ -536,7 +537,9 @@ fn wire_callbacks(app: Rc<Application>) {
         a.ui.set_show_slot_color_picker(false);
     });
     let a = app.clone();
-    app.ui.on_slot_color_picker_rgb_changed(move || a.sync_slot_color_picker_preview());
+    app.ui.on_color_picker_changed(move || a.sync_color_picker_preview(true));
+    let a = app.clone();
+    app.ui.on_color_picker_hex_entered(move |t| a.color_picker_hex_entered(&t));
     let a = app.clone();
     app.ui.on_slot_color_picker_apply(move || a.apply_slot_color_from_picker());
     let a = app.clone();
@@ -1012,6 +1015,8 @@ impl Application {
                         .image_path
                         .clone()
                         .filter(|i| !i.trim().is_empty())
+                        // Ancien identifiant d'icône → nouvel identifiant (sélection visible dans le choix).
+                        .map(|i| crate::icons::canonical_icon_id(&i).map(str::to_string).unwrap_or(i))
                         .unwrap_or_else(|| DEFAULT_SLOT_ICON.to_string());
                     self.ui.set_slot_editor_icon(icon.into());
                 }
@@ -2421,31 +2426,86 @@ impl Application {
         self.ui.set_slot_editor_color_brush(brush);
     }
 
+    /// Ouvre le sélecteur de couleur sur la couleur actuelle de la touche (transparence comprise).
     fn open_slot_color_picker(&self) {
         let hex = self.ui.get_slot_editor_color().to_string();
-        let (r, g, b) = hex_to_rgb(&hex).unwrap_or((255, 152, 0));
-        self.ui.set_slot_color_picker_r(r as i32);
-        self.ui.set_slot_color_picker_g(g as i32);
-        self.ui.set_slot_color_picker_b(b as i32);
-        self.sync_slot_color_picker_preview();
+        let (r, g, b, a) = crate::color::hex_to_rgba(&hex).unwrap_or((0x5b, 0x4b, 0xb7, 255));
+        self.set_color_picker_rgba(r, g, b, a);
+        self.ui.set_color_picker_hex(crate::color::rgba_to_hex(r, g, b, a).into());
         self.ui.set_show_slot_color_picker(true);
     }
 
-    fn sync_slot_color_picker_preview(&self) {
-        let r = self.ui.get_slot_color_picker_r().clamp(0, 255) as u8;
-        let g = self.ui.get_slot_color_picker_g().clamp(0, 255) as u8;
-        let b = self.ui.get_slot_color_picker_b().clamp(0, 255) as u8;
-        self.ui.set_slot_color_picker_preview(brush_from_rgb(r, g, b));
+    fn set_color_picker_rgba(&self, r: u8, g: u8, b: u8, a: u8) {
+        let (h, s, v) = crate::color::rgb_to_hsv(r, g, b);
+        // Un gris n'a pas de teinte propre : on garde celle déjà choisie.
+        if s > 0.0 {
+            self.ui.set_color_picker_hue(h);
+        }
+        self.ui.set_color_picker_sat(s);
+        self.ui.set_color_picker_val(v);
+        self.ui.set_color_picker_alpha(a as f32 / 255.0);
+        self.sync_color_picker_preview(false);
+    }
+
+    /// Recalcule l'aperçu depuis teinte / saturation / valeur / transparence.
+    /// `update_hex` : réécrire le code hex (pas pendant que l'utilisateur le tape).
+    fn sync_color_picker_preview(&self, update_hex: bool) {
+        let (h, s, v) = (
+            self.ui.get_color_picker_hue(),
+            self.ui.get_color_picker_sat(),
+            self.ui.get_color_picker_val(),
+        );
+        let a = (self.ui.get_color_picker_alpha().clamp(0.0, 1.0) * 255.0).round() as u8;
+        let (r, g, b) = crate::color::hsv_to_rgb(h, s, v);
+        let (hr, hg, hb) = crate::color::hsv_to_rgb(h, 1.0, 1.0);
+        self.ui.set_color_picker_hue_color(brush_from_rgb(hr, hg, hb));
+        self.ui.set_slot_color_picker_preview(slint::Brush::from(
+            slint::Color::from_argb_u8(a, r, g, b),
+        ));
+        if update_hex {
+            self.ui
+                .set_color_picker_hex(crate::color::rgba_to_hex(r, g, b, a).into());
+        }
+    }
+
+    fn color_picker_hex_entered(&self, text: &str) {
+        if let Some((r, g, b, a)) = crate::color::hex_to_rgba(text) {
+            self.set_color_picker_rgba(r, g, b, a);
+        }
     }
 
     fn apply_slot_color_from_picker(&self) {
-        let r = self.ui.get_slot_color_picker_r().clamp(0, 255) as u8;
-        let g = self.ui.get_slot_color_picker_g().clamp(0, 255) as u8;
-        let b = self.ui.get_slot_color_picker_b().clamp(0, 255) as u8;
-        let hex = rgb_to_hex(r, g, b);
-        self.ui.set_slot_editor_color(hex.clone().into());
+        let (h, s, v) = (
+            self.ui.get_color_picker_hue(),
+            self.ui.get_color_picker_sat(),
+            self.ui.get_color_picker_val(),
+        );
+        let a = (self.ui.get_color_picker_alpha().clamp(0.0, 1.0) * 255.0).round() as u8;
+        let (r, g, b) = crate::color::hsv_to_rgb(h, s, v);
+        self.ui
+            .set_slot_editor_color(crate::color::rgba_to_hex(r, g, b, a).into());
         self.sync_slot_editor_color_preview();
         self.ui.set_show_slot_color_picker(false);
+    }
+
+    /// Catalogue d'icônes et palette de couleurs (chargés une fois au démarrage).
+    fn init_pickers(&self) {
+        let icons: Vec<crate::IconItem> = crate::icons::ICON_IDS
+            .iter()
+            .map(|id| crate::IconItem {
+                id: (*id).into(),
+                icon: load_icon(&self.paths.base, id).unwrap_or_default(),
+            })
+            .collect();
+        self.ui.set_icon_catalog(ModelRc::new(VecModel::from(icons)));
+        let swatches: Vec<crate::Swatch> = crate::color::PALETTE
+            .iter()
+            .map(|h| crate::Swatch {
+                hex: (*h).into(),
+                color: parse_hex(h).unwrap_or_default(),
+            })
+            .collect();
+        self.ui.set_color_palette(ModelRc::new(VecModel::from(swatches)));
     }
 
     fn sync_slot_editor_icon_preview(&self) {
@@ -3091,17 +3151,11 @@ fn default_script_shell() -> &'static str {
 }
 
 fn normalize_color_hex(input: &str) -> String {
-    let t = input.trim();
-    if t.is_empty() {
-        return DEFAULT_SLOT_COLOR.into();
+    // `#rrggbb` ou `#rrggbbaa` (transparence) ; sinon couleur par défaut.
+    match crate::color::hex_to_rgba(input) {
+        Some((r, g, b, a)) => crate::color::rgba_to_hex(r, g, b, a),
+        None => DEFAULT_SLOT_COLOR.into(),
     }
-    if t.starts_with('#') && t.len() == 7 {
-        return t.to_ascii_lowercase();
-    }
-    if t.len() == 6 && t.chars().all(|c| c.is_ascii_hexdigit()) {
-        return format!("#{t}");
-    }
-    DEFAULT_SLOT_COLOR.into()
 }
 
 #[cfg(windows)]

@@ -1,266 +1,109 @@
 use rust_embed::RustEmbed;
-
 use slint::Image;
+use std::path::Path;
 
-use std::path::{Path, PathBuf};
-
-
-
+/// Icônes de touches (SVG au trait, blanches), embarquées dans l'exe.
 #[derive(RustEmbed)]
-
-#[folder = "ui/icons/pack/"]
-
-struct EmbeddedIconPack;
-
-
-
-pub struct IconEntry {
-
-    pub id: &'static str,
-
-    pub file: &'static str,
-
-}
-
-
-
-/// Catalogue d'icones SVG (embarquees dans l'exe, repli ui/icons en dev).
-
-pub const ICON_CATALOG: &[IconEntry] = &[
-
-    IconEntry {
-
-        id: "note_musique",
-
-        file: "icons/pack/note-de-musique.svg",
-
-    },
-
-    IconEntry {
-
-        id: "musique_alt",
-
-        file: "icons/pack/musique-alt.svg",
-
-    },
-
-    IconEntry {
-
-        id: "musique",
-
-        file: "icons/pack/music.svg",
-
-    },
-
-    IconEntry {
-
-        id: "dossier",
-
-        file: "icons/pack/dossier-ouvert.svg",
-
-    },
-
-    IconEntry {
-
-        id: "cloche",
-
-        file: "icons/pack/cloche.svg",
-
-    },
-
-    IconEntry {
-
-        id: "crayon",
-
-        file: "icons/pack/crayon.svg",
-
-    },
-
-    IconEntry {
-
-        id: "code8",
-
-        file: "icons/pack/code_8.svg",
-
-    },
-
-    IconEntry {
-
-        id: "coding",
-
-        file: "icons/pack/coding-svgrepo-com.svg",
-
-    },
-
-    IconEntry {
-
-        id: "fleche",
-
-        file: "icons/pack/fleche-petite-gauche.svg",
-
-    },
-
-    IconEntry {
-
-        id: "star",
-
-        file: "icons/pack/star.svg",
-
-    },
-
-    IconEntry {
-
-        id: "mic",
-
-        file: "icons/pack/mic.svg",
-
-    },
-
-    IconEntry {
-
-        id: "bolt",
-
-        file: "icons/pack/bolt.svg",
-
-    },
-
-    IconEntry {
-
-        id: "game",
-
-        file: "icons/pack/game.svg",
-
-    },
-
-    IconEntry {
-
-        id: "cam",
-
-        file: "icons/pack/cam.svg",
-
-    },
-
-    IconEntry {
-
-        id: "code",
-
-        file: "icons/pack/code.svg",
-
-    },
-
-    IconEntry {
-
-        id: "bell",
-
-        file: "icons/pack/bell.svg",
-
-    },
-
-    IconEntry {
-
-        id: "aide",
-
-        file: "icons/pack/aide.svg",
-
-    },
-
+#[folder = "ui/icons/keys/"]
+struct EmbeddedKeyIcons;
+
+/// Catalogue affiché dans le sélecteur, dans cet ordre (regroupé par thème).
+/// L'identifiant est le nom du fichier `ui/icons/keys/<id>.svg`.
+pub const ICON_IDS: &[&str] = &[
+    // Son
+    "music-note", "music-single", "headphones", "microphone", "speaker", "mute", "megaphone", "drum",
+    // Lecture
+    "play", "pause", "stop", "record", "repeat", "skip", "live",
+    // Écran / médias
+    "camera", "video", "photo", "monitor", "code", "terminal", "keyboard",
+    // Jeux / fun
+    "gamepad", "trophy", "crown", "dice", "rocket", "bomb", "ghost", "party", "sparkles",
+    // Réactions
+    "smile", "laugh", "heart", "thumbs-up", "star", "fire", "bolt", "check", "cross", "warning", "help",
+    // Quotidien
+    "bell", "alarm", "hourglass", "folder", "home", "chat", "phone", "mail", "link", "globe",
+    "lightbulb", "coffee", "gift", "moon", "sun", "flag", "lock", "cloud", "settings", "pencil",
+    "arrow-left",
 ];
 
+/// Anciens identifiants (premier jeu d'icônes) → nouvelle icône équivalente,
+/// pour que les touches déjà configurées gardent une icône.
+const LEGACY_ALIASES: &[(&str, &str)] = &[
+    ("note_musique", "music-note"),
+    ("musique_alt", "music-single"),
+    ("musique", "music-note"),
+    ("dossier", "folder"),
+    ("cloche", "bell"),
+    ("crayon", "pencil"),
+    ("fleche", "arrow-left"),
+    ("code8", "code"),
+    ("coding", "terminal"),
+    ("mic", "microphone"),
+    ("game", "gamepad"),
+    ("cam", "camera"),
+    ("aide", "help"),
+];
 
-
-fn icon_file_name(entry: &IconEntry) -> Option<&str> {
-
-    Path::new(entry.file).file_name()?.to_str()
-
-}
-
-
-
-pub fn resolve_icon_path(base: &Path, icon_id: &str) -> Option<PathBuf> {
-
-    let entry = ICON_CATALOG.iter().find(|e| e.id == icon_id)?;
-
-    let path = base.join("ui").join(entry.file);
-
-    if path.exists() {
-
-        return Some(path);
-
+/// Identifiant actuel d'une icône (traduit les anciens identifiants).
+pub fn canonical_icon_id(id: &str) -> Option<&'static str> {
+    let id = id.trim();
+    if let Some(found) = ICON_IDS.iter().find(|i| **i == id) {
+        return Some(found);
     }
-
-    let alt = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui").join(entry.file);
-
-    if alt.exists() {
-
-        Some(alt)
-
-    } else {
-
-        None
-
-    }
-
+    LEGACY_ALIASES
+        .iter()
+        .find(|(old, _)| *old == id)
+        .map(|(_, new)| *new)
 }
-
-
 
 pub fn is_catalog_icon_id(id: &str) -> bool {
-    let id = id.trim();
-    ICON_CATALOG.iter().any(|e| e.id == id)
+    canonical_icon_id(id).is_some()
 }
 
-pub fn load_icon(base: &Path, icon_id: &str) -> Option<Image> {
-
-    let entry = ICON_CATALOG.iter().find(|e| e.id == icon_id)?;
-
-    if let Some(name) = icon_file_name(entry) {
-
-        if let Some(file) = EmbeddedIconPack::get(name) {
-
-            if let Ok(img) = Image::load_from_svg_data(file.data.as_ref()) {
-
-                return Some(img);
-
-            }
-
-        }
-
-    }
-
-    let path = resolve_icon_path(base, icon_id)?;
-
-    Image::load_from_path(&path).ok()
-
+pub fn load_icon(_base: &Path, icon_id: &str) -> Option<Image> {
+    let id = canonical_icon_id(icon_id)?;
+    let file = EmbeddedKeyIcons::get(&format!("{id}.svg"))?;
+    Image::load_from_svg_data(file.data.as_ref()).ok()
 }
-
-
 
 pub fn slot_display_icon(
-
     base: &Path,
-
     appearance: &str,
-
     image_path: &Option<String>,
-
 ) -> Option<Image> {
-
     if crate::slot_image::is_image_appearance(appearance) {
-
         return None;
-
     }
-
     let id = image_path.as_ref()?.trim();
-
     if id.is_empty() {
-
         return None;
-
     }
-
     load_icon(base, id)
-
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
 
+    #[test]
+    fn every_catalog_icon_is_embedded_and_valid() {
+        for id in ICON_IDS {
+            let file = EmbeddedKeyIcons::get(&format!("{id}.svg"))
+                .unwrap_or_else(|| panic!("icône absente : {id}"));
+            assert!(
+                resvg::usvg::Tree::from_data(file.data.as_ref(), &Default::default()).is_ok(),
+                "SVG invalide : {id}"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_ids_still_resolve() {
+        for (old, _) in LEGACY_ALIASES {
+            assert!(canonical_icon_id(old).is_some(), "{old}");
+            assert!(ICON_IDS.contains(&canonical_icon_id(old).unwrap()));
+        }
+        assert_eq!(canonical_icon_id("star"), Some("star"));
+        assert_eq!(canonical_icon_id("inconnu"), None);
+    }
+}

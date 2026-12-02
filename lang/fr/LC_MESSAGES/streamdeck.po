@@ -729,3 +729,15 @@ msgstr "Suit Réglages → Audio → Si un son joue déjà."
 
 msgid "Stop it"
 msgstr "Arrêter"
+
+msgid "Key color"
+msgstr "Couleur de la touche"
+
+msgid "Hex code"
+msgstr "Code hexadécimal"
+
+msgid "Transparency: {}%"
+msgstr "Transparence : {} %"
+
+msgid "Palette"
+msgstr "Palette"

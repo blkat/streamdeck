@@ -16,7 +16,8 @@ pub const DEFAULT_SLOT_COLOR: &str = "#ff9800";
 pub const NEUTRAL_SLOT_COLOR: &str = "#2a2a2f";
 /// Ancien gris neutre (plus sombre que les touches vides) : remplacé à l'affichage.
 const LEGACY_NEUTRAL: &str = "#1a1a1a";
-pub const DEFAULT_SLOT_ICON: &str = "aide";
+/// Pas d'icône par défaut : la touche affiche alors l'icône de son type (son, dossier…).
+pub const DEFAULT_SLOT_ICON: &str = "";
 
 pub fn default_color_for_kind(kind: SlotKind) -> &'static str {
     match kind {

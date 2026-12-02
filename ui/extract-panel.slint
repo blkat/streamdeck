@@ -1,0 +1,173 @@
+import { Theme } from "theme.slint";
+import { Button2, PanelHeader, Switch } from "controls.slint";
+import { ClipTimeline } from "clip-timeline.slint";
+import { LineEdit, ScrollView } from "std-widgets.slint";
+
+// Garder un passage d'un son : depuis une URL (YouTube…) ou depuis un fichier audio.
+// mode "url" : champ URL + Charger ; mode "file" : chemin + Parcourir.
+export component ExtractPanel inherits Rectangle {
+    in property <string> mode: "url";
+    // Source
+    in-out property <string> source;
+    in-out property <bool> allow-long: false;
+    in property <bool> loading: false;
+    in property <string> status;
+    // Sélection
+    in property <float> duration-secs: 0;
+    in property <[float]> waveform;
+    in-out property <float> range-start: 0;
+    in-out property <float> range-end: 1;
+    in property <string> start-label;
+    in property <string> end-label;
+    in-out property <string> title;
+
+    callback load();
+    callback browse();
+    callback range-start-changed(float);
+    callback range-end-changed(float);
+    callback play-selection();
+    callback save();
+    callback close();
+    callback drag();
+
+    private property <bool> loaded: root.duration-secs > 0;
+
+    background: Theme.bg;
+
+    VerticalLayout {
+        PanelHeader {
+            title: root.mode == "url" ? @tr("Extract from a URL") : @tr("Trim a file");
+            subtitle: root.mode == "url"
+                ? @tr("Paste a YouTube (or other) link, load it, then keep the part you like.")
+                : @tr("Open an audio file, then keep the part you like.");
+            close => { root.close(); }
+            drag => { root.drag(); }
+        }
+
+        ScrollView {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: Theme.sp-4;
+                padding-top: Theme.sp-3;
+                spacing: Theme.sp-3;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.source;
+                        placeholder-text: root.mode == "url" ? "https://www.youtube.com/watch?v=…" : @tr("Audio file");
+                        enabled: !root.loading;
+                        accepted => { if (root.mode == "url") { root.load(); } }
+                    }
+                    if root.mode == "url": Button2 {
+                        text: root.loading ? @tr("Loading…") : @tr("Load");
+                        variant: "primary";
+                        clicked => { if (!root.loading) { root.load(); } }
+                    }
+                    if root.mode == "file": Button2 {
+                        text: @tr("Browse");
+                        variant: "primary";
+                        clicked => { root.browse(); }
+                    }
+                }
+
+                if root.mode == "url": HorizontalLayout {
+                    spacing: Theme.sp-2;
+                    VerticalLayout {
+                        alignment: center;
+                        Switch { checked <=> root.allow-long; }
+                    }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.allow-long
+                            ? @tr("Long videos allowed — loading can take a few minutes.")
+                            : @tr("Videos up to 5 min (switch on to allow longer ones).");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                }
+
+                if root.status != "": Rectangle {
+                    height: status-text.preferred-height + 16px;
+                    border-radius: Theme.radius;
+                    background: root.loading ? Theme.accent-bg : Theme.danger-bg;
+                    status-text := Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        text: root.status;
+                        color: root.loading ? Theme.accent-text : Theme.danger-text;
+                        font-size: Theme.font-sm;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                }
+
+                if !root.loaded && !root.loading && root.status == "": Text {
+                    text: root.mode == "url"
+                        ? @tr("Once loaded, the waveform appears here: pick the seconds you want, listen, save.")
+                        : @tr("Once opened, the waveform appears here: pick the seconds you want, listen, save.");
+                    color: Theme.text-3;
+                    font-size: Theme.font-sm;
+                    wrap: word-wrap;
+                }
+
+                if root.loaded: ClipTimeline {
+                    waveform: root.waveform;
+                    duration-secs: root.duration-secs;
+                    range-start <=> root.range-start;
+                    range-end <=> root.range-end;
+                    start-label: root.start-label;
+                    end-label: root.end-label;
+                    range-start-changed(r) => { root.range-start-changed(r); }
+                    range-end-changed(r) => { root.range-end-changed(r); }
+                }
+            }
+        }
+
+        // Pied : écouter / nom / enregistrer
+        if root.loaded: Rectangle {
+            height: 60px;
+            background: Theme.surface-1;
+            Rectangle {
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding: Theme.sp-3;
+                spacing: Theme.sp-2;
+                VerticalLayout {
+                    alignment: center;
+                    Button2 {
+                        text: @tr("Listen");
+                        has-icon: true;
+                        icon: @image-url("icons/ui/player-play.svg");
+                        clicked => { root.play-selection(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    LineEdit {
+                        text <=> root.title;
+                        placeholder-text: @tr("Name of the sound");
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button2 {
+                        text: @tr("Save");
+                        variant: "primary";
+                        has-icon: true;
+                        icon: @image-url("icons/ui/check.svg");
+                        clicked => { root.save(); }
+                    }
+                }
+            }
+        }
+    }
+}

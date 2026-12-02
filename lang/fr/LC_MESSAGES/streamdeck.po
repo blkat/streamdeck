@@ -612,3 +612,66 @@ msgstr "autre"
 
 msgid "{} sound(s)"
 msgstr "{} son(s)"
+
+msgid "Audio file"
+msgstr "Fichier audio"
+
+msgid "Drag the white handles, or drag the selection to move it. Fine-tune with the buttons."
+msgstr "Glissez les poignées blanches, ou la sélection pour la déplacer. Ajustez finement avec les boutons."
+
+msgid "End"
+msgstr "Fin"
+
+msgid "Extract from a URL"
+msgstr "Extrait depuis une URL"
+
+msgid "Length: {} s"
+msgstr "Longueur : {} s"
+
+msgid "Listen"
+msgstr "Écouter"
+
+msgid "Loading…"
+msgstr "Chargement…"
+
+msgid "Long videos allowed — loading can take a few minutes."
+msgstr "Vidéos longues autorisées — le chargement peut prendre quelques minutes."
+
+msgid "Name of the sound"
+msgstr "Nom du son"
+
+msgid "Once loaded, the waveform appears here: pick the seconds you want, listen, save."
+msgstr "Une fois chargée, la forme d'onde s'affiche ici : choisissez les secondes voulues, écoutez, enregistrez."
+
+msgid "Once opened, the waveform appears here: pick the seconds you want, listen, save."
+msgstr "Une fois ouvert, la forme d'onde s'affiche ici : choisissez les secondes voulues, écoutez, enregistrez."
+
+msgid "Open an audio file, then keep the part you like."
+msgstr "Ouvrez un fichier audio, puis gardez le passage qui vous plaît."
+
+msgid "Paste a YouTube (or other) link, load it, then keep the part you like."
+msgstr "Collez un lien YouTube (ou autre), chargez-le, puis gardez le passage qui vous plaît."
+
+msgid "Set length:"
+msgstr "Fixer à :"
+
+msgid "Start"
+msgstr "Début"
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "Update it when YouTube downloads start failing."
+msgstr "À mettre à jour quand les téléchargements YouTube échouent."
+
+msgid "Updating…"
+msgstr "Mise à jour…"
+
+msgid "Version {}. Update it when YouTube downloads start failing."
+msgstr "Version {}. À mettre à jour quand les téléchargements YouTube échouent."
+
+msgid "Videos up to 5 min (switch on to allow longer ones)."
+msgstr "Vidéos jusqu'à 5 min (activez pour autoriser plus long)."
+
+msgid "YouTube downloads (yt-dlp)"
+msgstr "Téléchargements YouTube (yt-dlp)"

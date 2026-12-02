@@ -422,10 +422,7 @@ fn probe_url_with_yt_dlp(base: &Path, yt_dlp: &Path, url: &str) -> Result<UrlPro
     let output = cmd.output().context("yt-dlp probe")?;
     if !output.status.success() {
         let stderr = trim_tool_stderr(&output.stderr);
-        if stderr.is_empty() {
-            bail!("yt-dlp n'a pas pu analyser l'URL");
-        }
-        bail!("yt-dlp : {stderr}");
+        bail!("{}", explain_yt_dlp_error(&stderr));
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
@@ -491,12 +488,7 @@ pub fn download_url_audio_full(paths: &AppPaths, url: &str) -> Result<PathBuf> {
         }
         if is_streaming_url(url) {
             let stderr = trim_tool_stderr(&output.stderr);
-            if stderr.is_empty() {
-                bail!(
-                    "Téléchargement YouTube échoué. Vérifiez tools/ffmpeg/ et tools/yt-dlp/ (voir tools/README.md)."
-                );
-            }
-            bail!("Téléchargement YouTube échoué : {stderr}");
+            bail!("{}", explain_yt_dlp_error(&stderr));
         }
     }
 
@@ -610,6 +602,72 @@ pub fn extract_url_clip(
     Ok(temp_raw)
 }
 
+/// Message compréhensible pour une erreur yt-dlp. Les blocages de YouTube (403, « page needs
+/// to be reloaded », formats absents, « confirm you're not a bot ») se règlent presque
+/// toujours en mettant yt-dlp à jour : on le dit clairement, avec le détail technique.
+pub fn explain_yt_dlp_error(stderr: &str) -> String {
+    let s = stderr.to_lowercase();
+    let blocked = s.contains("403")
+        || s.contains("page needs to be reloaded")
+        || s.contains("requested format is not available")
+        || s.contains("sign in to confirm")
+        || s.contains("not a bot")
+        || s.contains("nsig")
+        || s.contains("signature");
+    let unavailable = s.contains("video unavailable") || s.contains("private video");
+    let msg = if unavailable {
+        crate::i18n::tr(
+            "This video is unavailable (private, removed or region-locked).",
+            "Cette vidéo n'est pas disponible (privée, supprimée ou bloquée dans votre pays).",
+        )
+    } else if blocked {
+        crate::i18n::tr(
+            "YouTube refused the download. Update yt-dlp (Settings → Advanced → Update) and try again.",
+            "YouTube a refusé le téléchargement. Mettez yt-dlp à jour (Réglages → Avancé → Mettre à jour) puis réessayez.",
+        )
+    } else if stderr.trim().is_empty() {
+        crate::i18n::tr(
+            "Download failed. Check the link and your connection.",
+            "Le téléchargement a échoué. Vérifiez le lien et votre connexion.",
+        )
+    } else {
+        crate::i18n::tr("Download failed.", "Le téléchargement a échoué.")
+    };
+    if stderr.trim().is_empty() {
+        msg
+    } else {
+        let detail: String = stderr.trim().chars().take(160).collect();
+        format!("{msg}
+({detail})")
+    }
+}
+
+/// Met à jour yt-dlp (`yt-dlp -U`, version officielle signée). Renvoie la nouvelle version.
+pub fn update_yt_dlp(base: &Path) -> Result<String> {
+    let yt_dlp = resolve_yt_dlp(base).context(
+        "yt-dlp introuvable — placez yt-dlp.exe dans tools/yt-dlp/ (voir tools/README.md)",
+    )?;
+    let mut cmd = Command::new(&yt_dlp);
+    cmd.arg("-U");
+    configure_subprocess(&mut cmd);
+    let out = cmd.output().context("lancer yt-dlp -U")?;
+    let text = format!(
+        "{}
+{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !out.status.success() {
+        let detail: String = text.trim().chars().take(200).collect();
+        bail!("mise à jour de yt-dlp impossible : {detail}");
+    }
+    let mut ver = Command::new(&yt_dlp);
+    ver.arg("--version");
+    configure_subprocess(&mut ver);
+    let v = ver.output().context("yt-dlp --version")?;
+    Ok(String::from_utf8_lossy(&v.stdout).trim().to_string())
+}
+
 fn trim_tool_stderr(stderr: &[u8]) -> String {
     String::from_utf8_lossy(stderr)
         .lines()
@@ -624,4 +682,24 @@ fn trim_tool_stderr(stderr: &[u8]) -> String {
         .chars()
         .take(280)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn youtube_block_suggests_update() {
+        let m = explain_yt_dlp_error("ERROR: unable to download video data: HTTP Error 403: Forbidden");
+        assert!(m.contains("yt-dlp"), "{m}");
+        assert!(m.contains("403"), "le détail technique est conservé : {m}");
+        let m = explain_yt_dlp_error("ERROR: [youtube] x: The page needs to be reloaded.");
+        assert!(m.contains("yt-dlp"), "{m}");
+    }
+
+    #[test]
+    fn unavailable_video_is_explained() {
+        let m = explain_yt_dlp_error("ERROR: [youtube] x: Video unavailable");
+        assert!(!m.contains("Settings") && !m.contains("Réglages"), "{m}");
+    }
 }

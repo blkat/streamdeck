@@ -7,7 +7,7 @@ import { CapturePanel } from "capture-panel.slint";
 import { SlotEditor } from "slot-editor.slint";
 import { LibraryRow } from "library-row.slint";
 import { ImageLibraryRow } from "image-library-row.slint";
-import { ClipTimeline } from "clip-timeline.slint";
+import { ExtractPanel } from "extract-panel.slint";
 import { IconPickBtn } from "icon-pick-btn.slint";
 import { AppTopBar, PlaybackBar, Crumb } from "window-chrome.slint";
 import { ActionBtn } from "action-btn.slint";
@@ -48,6 +48,8 @@ export component AppWindow inherits Window {
     in-out property <image> image-library-thumb;
     in-out property <bool> show-settings: false;
     in-out property <string> settings-section: "audio";
+    in-out property <string> settings-ytdlp-version: "";
+    in-out property <bool> settings-ytdlp-updating: false;
     in-out property <bool> show-capture: false;
     in-out property <bool> show-clip-editor: false;
     in-out property <bool> show-url-clip: false;
@@ -197,6 +199,7 @@ export component AppWindow inherits Window {
     callback image-library-choose();
     callback slot-open-image-library();
     callback settings-changed();
+    callback settings-update-ytdlp();
     callback slot-editor-save();
     callback slot-editor-close();
     callback slot-set-kind-empty();
@@ -478,6 +481,9 @@ export component AppWindow inherits Window {
         shell-cmd <=> root.settings-shell-cmd;
         shell-bash <=> root.settings-shell-bash;
         shell-python <=> root.settings-shell-python;
+        ytdlp-version: root.settings-ytdlp-version;
+        ytdlp-updating: root.settings-ytdlp-updating;
+        update-ytdlp => { root.settings-update-ytdlp(); }
         changed => { root.settings-changed(); }
         close => { root.close-settings(); }
         drag => { root.window-drag(); }
@@ -508,201 +514,50 @@ export component AppWindow inherits Window {
         drag => { root.window-drag(); }
     }
 
-    if root.show-clip-editor: Rectangle {
+    if root.show-clip-editor: ExtractPanel {
         width: 100%;
         height: 100%;
-        background: #000000cc;
-        Rectangle {
-            width: min(560px, parent.width - 20px);
-            height: min(580px, parent.height - 20px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                Text { text: @tr("Local trim"); color: Theme.text; font-size: 12px; font-weight: 700; }
-                ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: 100%;
-                        spacing: 8px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                text <=> root.clip-source-path;
-                                placeholder-text: @tr("Source audio file");
-                            }
-                            ActionBtn {
-                                label: @tr("Browse");
-                                bg: Theme.btn;
-                                horizontal-stretch: 0;
-                                min-width: 88px;
-                                pressed => { root.clip-browse(); }
-                            }
-                        }
-                        if root.clip-status-msg != "": Text {
-                            text: root.clip-status-msg;
-                            color: #e65100;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if root.clip-duration-secs > 0: ClipTimeline {
-                            waveform: root.clip-waveform;
-                            range-start <=> root.clip-range-start;
-                            range-end <=> root.clip-range-end;
-                            start-label: root.clip-start-label;
-                            end-label: root.clip-end-label;
-                            range-start-changed(r) => { root.clip-range-start-changed(r); }
-                            range-end-changed(r) => { root.clip-range-end-changed(r); }
-                        }
-                        if root.clip-duration-secs <= 0: Text {
-                            text: @tr("Browse an audio file — the waveform appears here with two cursors.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if root.clip-duration-secs > 0: HorizontalLayout {
-                            spacing: Theme.key-gap;
-                            ActionBtn {
-                                label: @tr("Play selection");
-                                bg: Theme.sound;
-                                horizontal-stretch: 1;
-                                pressed => { root.clip-preview-selection(); }
-                            }
-                        }
-                        LineEdit {
-                            text <=> root.clip-title;
-                            placeholder-text: @tr("Sound name (e.g. Chorus, Intro)");
-                            height: 32px;
-                        }
-                        Text {
-                            text: @tr("Move the green cursors, listen, then Save.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-                ModalFooterSaveClose {
-                    save => { root.clip-export(); }
-                    close => { root.close-clip-editor(); }
-                }
-            }
-        }
+        mode: "file";
+        source <=> root.clip-source-path;
+        status: root.clip-status-msg;
+        duration-secs: root.clip-duration-secs;
+        waveform: root.clip-waveform;
+        range-start <=> root.clip-range-start;
+        range-end <=> root.clip-range-end;
+        start-label: root.clip-start-label;
+        end-label: root.clip-end-label;
+        title <=> root.clip-title;
+        browse => { root.clip-browse(); }
+        range-start-changed(r) => { root.clip-range-start-changed(r); }
+        range-end-changed(r) => { root.clip-range-end-changed(r); }
+        play-selection => { root.clip-preview-selection(); }
+        save => { root.clip-export(); }
+        close => { root.close-clip-editor(); }
+        drag => { root.window-drag(); }
     }
 
-    if root.show-url-clip: Rectangle {
+    if root.show-url-clip: ExtractPanel {
         width: 100%;
         height: 100%;
-        background: #000000cc;
-        Rectangle {
-            width: min(560px, parent.width - 20px);
-            height: min(580px, parent.height - 20px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            VerticalLayout {
-                padding: 14px;
-                spacing: 8px;
-                Text { text: @tr("URL extract"); color: Theme.text; font-size: 12px; font-weight: 700; }
-                ScrollView {
-                    vertical-stretch: 1;
-                    VerticalLayout {
-                        width: 100%;
-                        spacing: 8px;
-                        HorizontalLayout {
-                            spacing: 6px;
-                            url-input-field := LineEdit {
-                                horizontal-stretch: 1;
-                                text <=> root.url-input;
-                                placeholder-text: @tr("https://... (YouTube, direct audio link)");
-                                enabled: !root.url-loading;
-                            }
-                            ActionBtn {
-                                label: root.url-loading ? "..." : @tr("Load");
-                                bg: Theme.btn;
-                                horizontal-stretch: 0;
-                                min-width: 88px;
-                                pressed => { root.url-load(); }
-                            }
-                        }
-                        CheckBox {
-                            text: @tr("Allow videos longer than 5 min");
-                            checked <=> root.url-bypass-limit;
-                            enabled: !root.url-loading;
-                        }
-                        if root.url-bypass-limit: Text {
-                            text: @tr("Warning: beyond 5 min, loading may take several minutes.");
-                            color: #e65100;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if !root.url-bypass-limit: Text {
-                            text: @tr("Default limit: videos up to 5 min to stay responsive.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if root.url-status-msg != "": Text {
-                            text: root.url-status-msg;
-                            color: #e65100;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if root.url-loading: Text {
-                            text: @tr("Download in progress — please wait…");
-                            color: Theme.accent;
-                            font-size: 9px;
-                            horizontal-alignment: center;
-                        }
-                        if root.url-duration-secs > 0: ClipTimeline {
-                            waveform: root.url-waveform;
-                            range-start <=> root.url-range-start;
-                            range-end <=> root.url-range-end;
-                            start-label: root.url-start-label;
-                            end-label: root.url-end-label;
-                            range-start-changed(r) => { root.url-range-start-changed(r); }
-                            range-end-changed(r) => { root.url-range-end-changed(r); }
-                        }
-                        if root.url-duration-secs <= 0 && !root.url-loading: Text {
-                            text: @tr("Paste a URL then Load — the waveform with two cursors appears here.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                        if root.url-duration-secs > 0: HorizontalLayout {
-                            spacing: Theme.key-gap;
-                            ActionBtn {
-                                label: @tr("Play selection");
-                                bg: Theme.sound;
-                                horizontal-stretch: 1;
-                                pressed => { root.url-preview-selection(); }
-                            }
-                        }
-                        LineEdit {
-                            text <=> root.url-title;
-                            placeholder-text: @tr("Sound name (e.g. Applause, Jingle)");
-                            enabled: !root.url-loading;
-                            height: 32px;
-                        }
-                        Text {
-                            text: @tr("Move the green cursors, listen, then Save.");
-                            color: #888;
-                            font-size: 8px;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-                ModalFooterSaveClose {
-                    save => { root.url-extract(); }
-                    close => { root.close-url-clip(); }
-                }
-            }
-        }
+        mode: "url";
+        source <=> root.url-input;
+        allow-long <=> root.url-bypass-limit;
+        loading: root.url-loading;
+        status: root.url-status-msg;
+        duration-secs: root.url-duration-secs;
+        waveform: root.url-waveform;
+        range-start <=> root.url-range-start;
+        range-end <=> root.url-range-end;
+        start-label: root.url-start-label;
+        end-label: root.url-end-label;
+        title <=> root.url-title;
+        load => { root.url-load(); }
+        range-start-changed(r) => { root.url-range-start-changed(r); }
+        range-end-changed(r) => { root.url-range-end-changed(r); }
+        play-selection => { root.url-preview-selection(); }
+        save => { root.url-extract(); }
+        close => { root.close-url-clip(); }
+        drag => { root.window-drag(); }
     }
 
     if root.show-slot-color-picker: Rectangle {

@@ -8,7 +8,7 @@ use std::path::Path;
 use std::process::Command;
 use uuid::Uuid;
 
-pub const WAVEFORM_BARS: usize = 64;
+pub const WAVEFORM_BARS: usize = 240;
 
 pub struct ClipSourceInfo {
     pub duration_secs: f64,

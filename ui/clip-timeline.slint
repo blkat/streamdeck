@@ -1,7 +1,56 @@
 import { Theme } from "theme.slint";
+import { IconButton, Button2 } from "controls.slint";
 
+// Petit bouton d'ajustement (−1 s, −0,1 s, +0,1 s, +1 s).
+component NudgeBtn inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+    height: 26px;
+    min-width: t.preferred-width + 14px;
+    border-radius: Theme.radius-sm;
+    background: touch.has-hover ? Theme.surface-3 : Theme.surface-2;
+    t := Text {
+        text: root.text;
+        color: Theme.text-2;
+        font-size: Theme.font-xs;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Réglage fin d'une borne : libellé, temps, boutons −1 / −0,1 / +0,1 / +1 s.
+component EdgeControl inherits HorizontalLayout {
+    in property <string> caption;
+    in property <string> time;
+    callback nudge(float);
+    spacing: 4px;
+    Text {
+        text: root.caption;
+        color: Theme.text-3;
+        font-size: Theme.font-xs;
+        vertical-alignment: center;
+    }
+    NudgeBtn { text: "−1 s"; clicked => { root.nudge(-1.0); } }
+    NudgeBtn { text: "−0,1"; clicked => { root.nudge(-0.1); } }
+    Text {
+        min-width: 52px;
+        text: root.time;
+        color: Theme.accent-text;
+        font-size: Theme.font-md;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    NudgeBtn { text: "+0,1"; clicked => { root.nudge(0.1); } }
+    NudgeBtn { text: "+1 s"; clicked => { root.nudge(1.0); } }
+}
+
+// Sélection d'un passage : forme d'onde, deux poignées, sélection déplaçable d'un bloc,
+// ajustements au dixième de seconde et longueurs prêtes à l'emploi.
 export component ClipTimeline inherits Rectangle {
     in property <[float]> waveform;
+    in property <float> duration-secs: 0;
     in-out property <float> range-start: 0;
     in-out property <float> range-end: 1;
     in property <string> start-label: "0.0s";
@@ -9,152 +58,181 @@ export component ClipTimeline inherits Rectangle {
     callback range-start-changed(float);
     callback range-end-changed(float);
 
-    private property <bool> drag-start: false;
-    private property <bool> drag-end: false;
+    // 0 = rien, 1 = début, 2 = fin, 3 = déplacement de toute la sélection
+    private property <int> drag-mode: 0;
+    private property <float> drag-offset: 0;
+    private property <float> min-gap: root.duration-secs > 0 ? 0.1 / root.duration-secs : 0.005;
+    private property <float> sel-secs: (root.range-end - root.range-start) * root.duration-secs;
 
     width: 100%;
-    height: 72px;
-    background: transparent;
+    height: lay.preferred-height;
 
-    VerticalLayout {
-        width: 100%;
-        spacing: 6px;
+    function set-start(r: float) {
+        let nr = max(0, min(r, root.range-end - root.min-gap));
+        root.range-start = nr;
+        root.range-start-changed(nr);
+    }
+    function set-end(r: float) {
+        let nr = min(1, max(r, root.range-start + root.min-gap));
+        root.range-end = nr;
+        root.range-end-changed(nr);
+    }
+    function nudge-start(secs: float) {
+        if (root.duration-secs > 0) { root.set-start(root.range-start + secs / root.duration-secs); }
+    }
+    function nudge-end(secs: float) {
+        if (root.duration-secs > 0) { root.set-end(root.range-end + secs / root.duration-secs); }
+    }
+    // Fixe la longueur de la sélection à `secs` à partir du début (ou recule si on dépasse la fin).
+    function set-length(secs: float) {
+        if (root.duration-secs <= 0) { return; }
+        let len = min(1, secs / root.duration-secs);
+        if (root.range-start + len > 1) {
+            root.range-start = 1 - len;
+            root.range-start-changed(root.range-start);
+        }
+        root.range-end = root.range-start + len;
+        root.range-end-changed(root.range-end);
+    }
+
+    lay := VerticalLayout {
+        spacing: Theme.sp-2;
 
         timeline := Rectangle {
-            width: 100%;
-            height: 40px;
-            background: #141414;
-            border-radius: 6px;
+            height: 72px;
+            background: Theme.surface-1;
+            border-radius: Theme.radius;
             border-width: 1px;
-            border-color: #555;
+            border-color: Theme.border;
             clip: true;
 
             if root.waveform.length > 0: HorizontalLayout {
-                width: 100%;
-                height: 100%;
-                spacing: 1px;
                 padding: 4px;
+                spacing: 0px;
                 for peak[idx] in root.waveform: VerticalLayout {
                     horizontal-stretch: 1;
-                    alignment: end;
+                    alignment: center;
                     Rectangle {
-                        width: 100%;
-                        height: peak < 0.08 ? 3px : (timeline.height - 6px) * peak;
-                        background: #888;
-                        border-radius: 1px;
+                        height: max(2px, (timeline.height - 8px) * peak);
+                        // barres dans la sélection en accent, le reste en gris
+                        background: (idx + 0.5) / root.waveform.length >= root.range-start
+                            && (idx + 0.5) / root.waveform.length <= root.range-end
+                            ? Theme.accent : Theme.border-strong;
                     }
                 }
             }
 
+            // Hors sélection : voile sombre
             Rectangle {
                 x: 0;
-                y: 0;
                 width: parent.width * root.range-start;
-                height: parent.height;
-                background: #00000055;
+                background: #00000066;
             }
-
-            Rectangle {
-                x: parent.width * root.range-start;
-                y: 0;
-                width: parent.width * (root.range-end - root.range-start);
-                height: parent.height;
-                background: #2ecc7130;
-            }
-
             Rectangle {
                 x: parent.width * root.range-end;
-                y: 0;
                 width: parent.width * (1 - root.range-end);
-                height: parent.height;
-                background: #00000055;
+                background: #00000066;
             }
-
+            // Sélection
             Rectangle {
-                width: 4px;
-                height: parent.height;
-                x: (parent.width * root.range-start - 2px).max(0px);
-                background: Theme.accent;
-                border-radius: 2px;
+                x: parent.width * root.range-start;
+                width: parent.width * (root.range-end - root.range-start);
+                background: #4a8fe722;
+                border-width: 1px;
+                border-color: #4a8fe766;
+            }
+            // Poignées
+            for edge in [root.range-start, root.range-end]: Rectangle {
+                x: max(0px, parent.width * edge - 3px);
+                width: 6px;
+                background: #ffffff;
+                border-radius: 3px;
             }
 
-            Rectangle {
-                width: 4px;
-                height: parent.height;
-                x: (parent.width * root.range-end - 2px).max(0px);
-                background: Theme.accent;
-                border-radius: 2px;
-            }
-
-            timeline-touch := TouchArea {
-                width: 100%;
-                height: 100%;
-                pointer-event(event) => {
-                    if (event.kind == PointerEventKind.down && timeline.width > 1px) {
+            touch := TouchArea {
+                mouse-cursor: root.drag-mode == 3 ? MouseCursor.grabbing : MouseCursor.default;
+                pointer-event(e) => {
+                    if (e.kind == PointerEventKind.down && timeline.width > 1px) {
                         let r = self.mouse-x / timeline.width;
-                        let grab = 12px / timeline.width;
-                        let ds = (r - root.range-start).abs();
-                        let de = (r - root.range-end).abs();
-                        if (ds <= grab || (ds <= de && de > grab)) {
-                            root.drag-start = true;
-                            root.drag-end = false;
-                            let nr = r.clamp(0, root.range-end - 0.005);
-                            root.range-start = nr;
-                            root.range-start-changed(nr);
+                        let grab = 10px / timeline.width;
+                        if ((r - root.range-start).abs() <= grab) {
+                            root.drag-mode = 1;
+                        } else if ((r - root.range-end).abs() <= grab) {
+                            root.drag-mode = 2;
+                        } else if (r > root.range-start && r < root.range-end) {
+                            // clic dans la sélection : on la déplace d'un bloc
+                            root.drag-mode = 3;
+                            root.drag-offset = r - root.range-start;
+                        } else if (r < root.range-start) {
+                            root.drag-mode = 1;
+                            root.set-start(r);
                         } else {
-                            root.drag-end = true;
-                            root.drag-start = false;
-                            let nr = r.clamp(root.range-start + 0.005, 1);
-                            root.range-end = nr;
-                            root.range-end-changed(nr);
+                            root.drag-mode = 2;
+                            root.set-end(r);
                         }
                     }
-                    if (event.kind == PointerEventKind.up) {
-                        root.drag-start = false;
-                        root.drag-end = false;
+                    if (e.kind == PointerEventKind.up) {
+                        root.drag-mode = 0;
                     }
                 }
                 moved => {
                     if (timeline.width <= 1px) { return; }
-                    let r = (self.mouse-x / timeline.width).clamp(0, 1);
-                    if (root.drag-start) {
-                        let nr = r.clamp(0, root.range-end - 0.005);
-                        root.range-start = nr;
-                        root.range-start-changed(nr);
-                    }
-                    if (root.drag-end) {
-                        let nr = r.clamp(root.range-start + 0.005, 1);
-                        root.range-end = nr;
-                        root.range-end-changed(nr);
+                    let r = max(0, min(1, self.mouse-x / timeline.width));
+                    if (root.drag-mode == 1) { root.set-start(r); }
+                    if (root.drag-mode == 2) { root.set-end(r); }
+                    if (root.drag-mode == 3) {
+                        let len = root.range-end - root.range-start;
+                        let s = max(0, min(1 - len, r - root.drag-offset));
+                        root.range-start = s;
+                        root.range-end = s + len;
+                        root.range-start-changed(s);
+                        root.range-end-changed(s + len);
                     }
                 }
             }
         }
 
         HorizontalLayout {
-            width: 100%;
-            Text {
-                text: root.start-label;
-                color: Theme.accent;
-                font-size: 9px;
-                font-weight: 700;
-                horizontal-stretch: 1;
+            spacing: Theme.sp-3;
+            EdgeControl {
+                caption: @tr("Start");
+                time: root.start-label;
+                nudge(s) => { root.nudge-start(s); }
             }
+            Rectangle { horizontal-stretch: 1; }
+            EdgeControl {
+                caption: @tr("End");
+                time: root.end-label;
+                nudge(s) => { root.nudge-end(s); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.sp-2;
             Text {
-                text: root.end-label;
-                color: Theme.accent;
-                font-size: 9px;
-                font-weight: 700;
-                horizontal-alignment: right;
-                horizontal-stretch: 1;
+                text: @tr("Length: {} s", Math.round(root.sel-secs * 10) / 10);
+                color: Theme.text;
+                font-size: Theme.font-sm;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: @tr("Set length:");
+                color: Theme.text-3;
+                font-size: Theme.font-xs;
+                vertical-alignment: center;
+            }
+            for n in [3, 5, 10]: NudgeBtn {
+                text: n + " s";
+                clicked => { root.set-length(n); }
             }
         }
 
         Text {
-            text: @tr("Drag the green cursors on the timeline");
-            color: #888;
-            font-size: 8px;
-            horizontal-alignment: center;
+            text: @tr("Drag the white handles, or drag the selection to move it. Fine-tune with the buttons.");
+            color: Theme.text-3;
+            font-size: Theme.font-xs;
+            wrap: word-wrap;
         }
     }
 }

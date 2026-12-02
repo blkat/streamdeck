@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { IconButton, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard } from "controls.slint";
+import { IconButton, Button2, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard } from "controls.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 
 // Panneau de réglages unique, taille fixe : menu à gauche, section à droite.
@@ -24,6 +24,10 @@ export component SettingsPanel inherits Rectangle {
     in-out property <string> shell-cmd;
     in-out property <string> shell-bash;
     in-out property <string> shell-python;
+    // yt-dlp
+    in property <string> ytdlp-version: "";
+    in property <bool> ytdlp-updating: false;
+    callback update-ytdlp();
 
     callback changed();
     callback close();
@@ -333,6 +337,18 @@ export component SettingsPanel inherits Rectangle {
 
                     // ===== Avancé =====
                     if root.section == "advanced": VerticalLayout {
+                        SettingRow {
+                            label: @tr("YouTube downloads (yt-dlp)");
+                            hint: root.ytdlp-version == ""
+                                ? @tr("Update it when YouTube downloads start failing.")
+                                : @tr("Version {}. Update it when YouTube downloads start failing.", root.ytdlp-version);
+                            Button2 {
+                                text: root.ytdlp-updating ? @tr("Updating…") : @tr("Update");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/refresh.svg");
+                                clicked => { if (!root.ytdlp-updating) { root.update-ytdlp(); } }
+                            }
+                        }
                         SettingRow {
                             label: @tr("Exact target loudness (LUFS)");
                             hint: @tr("-23 = soft, -16 = normal, -14 = loud.");

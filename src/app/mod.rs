@@ -48,10 +48,6 @@ const PANEL_W: u32 = 620;
 const PANEL_H: u32 = 460;
 const IMAGE_LIBRARY_MODAL_W: u32 = 460;
 const IMAGE_LIBRARY_MODAL_H: u32 = 600;
-const CLIP_MODAL_W: u32 = 560;
-const CLIP_MODAL_H: u32 = 580;
-const URL_MODAL_W: u32 = 560;
-const URL_MODAL_H: u32 = 580;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum UtilityModal {
@@ -307,6 +303,8 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui
         .on_close_settings(move || a.close_utility_modal(UtilityModal::Settings));
+    let a = app.clone();
+    app.ui.on_settings_update_ytdlp(move || a.update_ytdlp());
     let a = app.clone();
     app.ui.on_settings_changed(move || {
         a.report(a.apply_settings());
@@ -654,8 +652,8 @@ impl Application {
             UtilityModal::Library => (PANEL_W, PANEL_H),
             UtilityModal::ImageLibrary => (IMAGE_LIBRARY_MODAL_W, IMAGE_LIBRARY_MODAL_H),
             UtilityModal::Capture => (PANEL_W, PANEL_H),
-            UtilityModal::ClipEditor => (CLIP_MODAL_W, CLIP_MODAL_H),
-            UtilityModal::UrlClip => (URL_MODAL_W, URL_MODAL_H),
+            UtilityModal::ClipEditor => (PANEL_W, PANEL_H),
+            UtilityModal::UrlClip => (PANEL_W, PANEL_H),
         }
     }
 
@@ -2609,10 +2607,52 @@ impl Application {
             .set_settings_language(SharedString::from(crate::i18n::Lang::from_setting(&lang).as_setting()));
     }
 
-    fn load_settings_ui(&self) {
+    fn load_settings_ui(self: &Rc<Self>) {
         self.populate_settings_ui();
         self.ui.set_settings_section("audio".into());
         self.open_utility_modal(UtilityModal::Settings);
+        self.refresh_ytdlp_version();
+    }
+
+    /// Lit la version de yt-dlp en arrière-plan (affichée dans Réglages → Avancé).
+    fn refresh_ytdlp_version(self: &Rc<Self>) {
+        let base = self.paths.base.clone();
+        self.run_in_background(
+            move || {
+                let exe = crate::external_tools::resolve_yt_dlp(&base).context("yt-dlp absent")?;
+                let mut cmd = std::process::Command::new(exe);
+                cmd.arg("--version");
+                crate::external_tools::configure_subprocess(&mut cmd);
+                let out = cmd.output()?;
+                Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+            },
+            |app, res| {
+                app.ui
+                    .set_settings_ytdlp_version(res.unwrap_or_default().into());
+            },
+        );
+    }
+
+    /// Met yt-dlp à jour en arrière-plan (YouTube change souvent sa protection).
+    fn update_ytdlp(self: &Rc<Self>) {
+        self.ui.set_settings_ytdlp_updating(true);
+        let base = self.paths.base.clone();
+        self.run_in_background(
+            move || crate::pipeline::update_yt_dlp(&base),
+            |app, res| {
+                app.ui.set_settings_ytdlp_updating(false);
+                match res {
+                    Ok(v) => {
+                        app.ui.set_settings_ytdlp_version(v.clone().into());
+                        app.set_status(SharedString::from(crate::i18n::tr(
+                            &format!("yt-dlp is up to date (version {v})"),
+                            &format!("yt-dlp est à jour (version {v})"),
+                        )));
+                    }
+                    Err(e) => app.show_error(format!("{e:#}")),
+                }
+            },
+        );
     }
 
     /// Liste des sorties de diffusion (index 0 = défaut système) + sélection mémorisée.

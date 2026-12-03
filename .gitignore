@@ -8,6 +8,7 @@
 
 # Données runtime / utilisateur (créées au lancement)
 /soundboard.db
+/portable.txt
 /soundboard.db-*
 /soundboard.db.*.bak
 /temp/

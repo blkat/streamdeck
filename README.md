@@ -26,7 +26,7 @@ Mode d'emploi : [GUIDE.md](GUIDE.md).
 Prérequis : Rust, MSVC Build Tools (C++), ffmpeg dans `tools/ffmpeg/` → [INSTALL.md](INSTALL.md)
 
 ```powershell
-cargo run              # lance l'appli (données à la racine du projet)
+cargo run              # lance l'appli (données à la racine du projet, grâce à portable.txt)
 cargo test --release   # tests
 ```
 

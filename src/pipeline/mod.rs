@@ -57,7 +57,7 @@ impl SoundPipeline {
 
         if start_sec.is_some() || end_sec.is_some() {
             bail!(
-                "ffmpeg introuvable — placez ffmpeg dans tools/ffmpeg/ ou sur le PATH (voir PACKAGING.md)."
+                "ffmpeg introuvable — placez ffmpeg dans tools/ffmpeg/ ou sur le PATH."
             );
         }
 
@@ -187,7 +187,7 @@ impl SoundPipeline {
 
     pub fn reanalyze(&self, file_path: &Path) -> Result<(Option<f32>, f32, Option<i32>)> {
         let ffmpeg = resolve_ffmpeg(&self.paths.base).context(
-            "ffmpeg introuvable — tools/ffmpeg/ ou PATH (voir PACKAGING.md)",
+            "ffmpeg introuvable — tools/ffmpeg/ ou PATH",
         )?;
         let path = if file_path.is_absolute() {
             file_path.to_path_buf()
@@ -375,7 +375,7 @@ pub fn probe_url_info(paths: &AppPaths, url: &str) -> Result<UrlProbeInfo> {
     }
     if resolve_yt_dlp(&paths.base).is_none() && is_streaming_url(url) {
         bail!(
-            "YouTube et sites similaires nécessitent yt-dlp. Placez yt-dlp.exe dans tools/yt-dlp/ (voir tools/README.md)."
+            "YouTube et sites similaires nécessitent yt-dlp. Placez yt-dlp.exe dans tools/yt-dlp/."
         );
     }
     if let Some(e) = yt_dlp_err {
@@ -493,7 +493,7 @@ pub fn download_url_audio_full(paths: &AppPaths, url: &str) -> Result<PathBuf> {
     }
 
     let ffmpeg = resolve_ffmpeg(&paths.base).context(
-        "ffmpeg ou yt-dlp requis pour l'extraction URL (voir PACKAGING.md)",
+        "ffmpeg ou yt-dlp requis pour l'extraction URL",
     )?;
     let out_wav = stem.with_extension("wav");
     let mut cmd = Command::new(&ffmpeg);
@@ -573,7 +573,7 @@ pub fn extract_url_clip(
     }
 
     let ffmpeg = resolve_ffmpeg(&paths.base).context(
-        "ffmpeg ou yt-dlp requis pour l'extraction URL (voir PACKAGING.md)",
+        "ffmpeg ou yt-dlp requis pour l'extraction URL",
     )?;
     let mut cmd = Command::new(&ffmpeg);
     cmd.args([
@@ -645,7 +645,7 @@ pub fn explain_yt_dlp_error(stderr: &str) -> String {
 /// Met à jour yt-dlp (`yt-dlp -U`, version officielle signée). Renvoie la nouvelle version.
 pub fn update_yt_dlp(base: &Path) -> Result<String> {
     let yt_dlp = resolve_yt_dlp(base).context(
-        "yt-dlp introuvable — placez yt-dlp.exe dans tools/yt-dlp/ (voir tools/README.md)",
+        "yt-dlp introuvable — placez yt-dlp.exe dans tools/yt-dlp/",
     )?;
     let mut cmd = Command::new(&yt_dlp);
     cmd.arg("-U");

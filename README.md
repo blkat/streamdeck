@@ -19,36 +19,64 @@ Stack : Rust · Slint · SQLite · binaire `sd-rs`.
 - Profils (touches et réglages propres à chaque profil)
 - Export / import du deck (`.sdeck`), copie de sécurité quotidienne
 
-Mode d'emploi : [GUIDE.md](GUIDE.md).
+Mode d'emploi (livré avec l'appli) : [GUIDE.md](GUIDE.md).
 
-## Développement
+## Installer l'environnement de développement
 
-Prérequis : Rust, MSVC Build Tools (C++), ffmpeg dans `tools/ffmpeg/` → [INSTALL.md](INSTALL.md)
+1. **Rust** : `winget install Rustlang.Rustup`, puis rouvrir le terminal.
+2. **Build Tools C++** (MSVC, nécessaires à Slint) :
+   [Build Tools 2022](https://visualstudio.microsoft.com/visual-cpp-build-tools/), charge
+   « Développement Desktop en C++ ».
+3. **ffmpeg et yt-dlp** dans `tools/` (non versionnés, l'appli les cherche là puis dans le PATH) :
+
+   ```
+   tools/ffmpeg/ffmpeg.exe     https://www.gyan.dev/ffmpeg/builds/ (ffmpeg-release-essentials.zip, dossier bin/)
+   tools/ffmpeg/ffprobe.exe
+   tools/yt-dlp/yt-dlp.exe     https://github.com/yt-dlp/yt-dlp/releases
+   ```
+
+   ffmpeg sert à convertir, normaliser le volume et découper ; yt-dlp à récupérer le son
+   d'une adresse web (YouTube…). Sans eux, l'appli démarre mais ces fonctions sont limitées.
+
+## Lancer et tester
 
 ```powershell
-cargo run              # lance l'appli (données à la racine du projet, grâce à portable.txt)
-cargo test --release   # tests
+cargo run              # lance l'appli
+cargo test --release   # tests (dont : chaque texte de l'interface a sa traduction française)
 ```
+
+En développement, les données (base, sons, images) restent à la racine du projet grâce au
+fichier `portable.txt` (non versionné). `scripts\reset-user-data.ps1` repart d'un deck vierge.
 
 | Dossier | Contenu |
 |---------|---------|
 | `src/` | Code Rust (`app/` : la fenêtre et ses actions) |
 | `ui/` | Interface Slint, icônes |
 | `migrations/` | Schéma de la base (intégré au programme) |
-| `lang/` | Traductions françaises (`.po`) |
-| `tools/` | ffmpeg et yt-dlp (non versionnés) |
-| `scripts/` | Préparation des versions à distribuer |
+| `lang/` | Traductions françaises (`.po`) ; l'anglais est la langue des sources `@tr` |
+| `scripts/` | Préparation des versions à distribuer, remise à zéro des données |
 
-## ffmpeg et yt-dlp
+## Distribuer
 
-L'appli cherche d'abord `tools/`, puis le PATH. Installation : [tools/README.md](tools/README.md).
+```powershell
+.\scripts\prepare-release.ps1              # compile puis prépare dist\
+.\scripts\prepare-release.ps1 -SkipBuild   # sans recompiler
+```
 
-| Outil | Rôle | Requis ? |
-|-------|------|----------|
-| **ffmpeg** (+ ffprobe) | Conversion audio, normalisation du volume, découpe, formes d'onde | Fortement recommandé |
-| **yt-dlp** | Son depuis une adresse web (YouTube…) | Optionnel |
+La version vient de `Cargo.toml`. Il faut Inno Setup 6 pour l'installateur
+(`winget install JRSoftware.InnoSetup`) ; sans lui, seul le `.zip` est produit.
 
-## Distribution
+| Fichier (dans `dist\`) | Programme | Données (base, sons, images, réglages) |
+|---|---|---|
+| `Streamdeck-<version>-installation.exe` | `%LOCALAPPDATA%\Programs\Streamdeck` | `%APPDATA%\Streamdeck` |
+| `Streamdeck-<version>-portable.zip` | le dossier décompressé | le même dossier (`portable.txt`) |
 
-Installateur `.exe` et version portable `.zip` : [PACKAGING.md](PACKAGING.md).
-Licences : [THIRD_PARTY.md](THIRD_PARTY.md).
+- L'installateur ne demande pas de droits administrateur : raccourci dans le menu Démarrer
+  (et sur le bureau en option), désinstallation depuis Paramètres Windows, qui propose de
+  supprimer aussi les données (non par défaut). Script : `scripts/streamdeck-installer.iss`.
+- Les deux contiennent `sd-rs.exe`, `tools/`, `GUIDE.md` et `THIRD_PARTY.md`.
+- Ils ne sont pas signés : Windows affiche « Windows a protégé votre ordinateur » →
+  « Informations complémentaires » → « Exécuter quand même ».
+- Forcer un autre dossier de données : variable d'environnement `STREAMDECK_DATA_DIR`.
+
+Licences des composants tiers : [THIRD_PARTY.md](THIRD_PARTY.md).

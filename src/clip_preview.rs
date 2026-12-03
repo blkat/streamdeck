@@ -50,7 +50,7 @@ pub fn analyze_clip_source(paths: &AppPaths, path: &Path) -> Result<ClipSourceIn
         }
     }
     bail!(
-        "Impossible d'analyser l'audio. Installez ffmpeg dans tools/ffmpeg (voir PACKAGING.md)."
+        "Impossible d'analyser l'audio. Installez ffmpeg dans tools/ffmpeg."
     )
 }
 

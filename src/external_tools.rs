@@ -58,7 +58,7 @@ pub fn has_yt_dlp(base: &Path) -> bool {
 pub fn tool_status_message(base: &Path) -> String {
     let ffmpeg = match resolve_ffmpeg(base) {
         Some(p) => format!("ffmpeg: OK ({})", short_tool_label(base, &p)),
-        None => "ffmpeg: absent — installez tools/ffmpeg (voir PACKAGING.md)".to_string(),
+        None => "ffmpeg: absent — installez tools/ffmpeg".to_string(),
     };
     let yt = match resolve_yt_dlp(base) {
         Some(p) => format!("yt-dlp: OK ({})", short_tool_label(base, &p)),

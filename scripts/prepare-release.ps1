@@ -48,10 +48,10 @@ foreach ($tool in @("tools\ffmpeg\ffmpeg.exe", "tools\ffmpeg\ffprobe.exe", "tool
         Copy-Item $src $dest
         Write-Host "OK : $tool"
     } else {
-        Write-Warning "MANQUANT : $tool (voir tools\README.md)"
+        Write-Warning "MANQUANT : $tool (voir README.md)"
     }
 }
-foreach ($f in @("README.md", "GUIDE.md", "THIRD_PARTY.md")) {
+foreach ($f in @("GUIDE.md", "THIRD_PARTY.md")) {
     $src = Join-Path $Root $f
     if (Test-Path $src) { Copy-Item $src (Join-Path $Stage $f) }
 }

@@ -91,51 +91,47 @@ pub fn run_slot_script(
 }
 
 fn run_script_file(shell: ScriptShell, path: &Path, paths: &ShellPaths) -> Result<()> {
+    let (program, args) = file_invocation(shell, path, paths)?;
+    spawn_process(&program, &args)
+}
+
+/// Programme et arguments pour lancer un fichier script.
+fn file_invocation(shell: ScriptShell, path: &Path, paths: &ShellPaths) -> Result<(PathBuf, Vec<String>)> {
     let path_str = path.display().to_string();
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase());
 
-    // Exécutable Windows : lancement direct.
+    // Exécutable Windows : lancé tel quel, sans argument.
     if ext.as_deref() == Some("exe") {
-        return spawn_process(path, &[path_str]);
+        return Ok((path.to_path_buf(), Vec::new()));
     }
 
-    match shell {
-        ScriptShell::PowerShell => {
-            let exe = resolve_powershell(paths)?;
-            spawn_process(
-                &exe,
-                &[
-                    "-NoProfile".into(),
-                    "-NonInteractive".into(),
-                    "-ExecutionPolicy".into(),
-                    "Bypass".into(),
-                    "-File".into(),
-                    path_str,
-                ],
-            )
-        }
+    Ok(match shell {
+        ScriptShell::PowerShell => (
+            resolve_powershell(paths)?,
+            vec![
+                "-NoProfile".into(),
+                "-NonInteractive".into(),
+                "-ExecutionPolicy".into(),
+                "Bypass".into(),
+                "-File".into(),
+                path_str,
+            ],
+        ),
         ScriptShell::Cmd => {
             if matches!(ext.as_deref(), Some("bat") | Some("cmd")) {
-                let exe = resolve_cmd(paths)?;
-                spawn_process(&exe, &["/C".into(), path_str])
+                (resolve_cmd(paths)?, vec!["/C".into(), path_str])
             } else {
                 bail!(
                     "CMD : utilisez un fichier .bat/.cmd ou choisissez PowerShell / Python / Bash"
                 );
             }
         }
-        ScriptShell::Bash => {
-            let exe = resolve_bash(paths)?;
-            spawn_process(&exe, &[path_str])
-        }
-        ScriptShell::Python => {
-            let exe = resolve_python(paths)?;
-            spawn_process(&exe, &[path_str])
-        }
-    }
+        ScriptShell::Bash => (resolve_bash(paths)?, vec![path_str]),
+        ScriptShell::Python => (resolve_python(paths)?, vec![path_str]),
+    })
 }
 
 fn run_inline_command(cmd: &str, shell: Option<&str>, paths: &ShellPaths) -> Result<()> {
@@ -313,6 +309,14 @@ mod tests {
             infer_shell_from_path(Path::new("/tmp/test.py")),
             ScriptShell::Python
         );
+    }
+
+    #[test]
+    fn exe_runs_without_its_own_path_as_argument() {
+        let exe = Path::new(r"C:\Outils\appli.exe");
+        let (program, args) = file_invocation(ScriptShell::Cmd, exe, &ShellPaths::default()).unwrap();
+        assert_eq!(program, exe);
+        assert!(args.is_empty());
     }
 
     #[test]

@@ -1038,3 +1038,27 @@ msgstr "« {} » — utilisée par 1 touche."
 
 msgid "« {} » — used by {} keys."
 msgstr "« {} » — utilisée par {} touches."
+
+msgid "General"
+msgstr "Général"
+
+msgid "Grid & shortcuts"
+msgstr "Grille et raccourcis"
+
+msgid "Sounds & images"
+msgstr "Sons et images"
+
+msgid "Profiles & backup"
+msgstr "Profils et sauvegarde"
+
+msgid "Settings with this icon apply to the profile « {} » only. The others are shared by all profiles."
+msgstr "Les réglages marqués de cette icône ne valent que pour le profil « {} ». Les autres sont communs à tous les profils."
+
+msgid "Script interpreters (advanced)"
+msgstr "Interpréteurs de scripts (avancé)"
+
+msgid "Custom value: {} LUFS (see « Fine tuning » below)."
+msgstr "Valeur personnalisée : {} LUFS (voir « Réglage précis » plus bas)."
+
+msgid "Fine tuning"
+msgstr "Réglage précis"

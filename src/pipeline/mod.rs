@@ -622,8 +622,8 @@ pub fn explain_yt_dlp_error(stderr: &str) -> String {
         )
     } else if blocked {
         crate::i18n::tr(
-            "YouTube refused the download. Update yt-dlp (Settings → Advanced → Update) and try again.",
-            "YouTube a refusé le téléchargement. Mettez yt-dlp à jour (Réglages → Avancé → Mettre à jour) puis réessayez.",
+            "YouTube refused the download. Update yt-dlp (Settings → Sounds & images → Update) and try again.",
+            "YouTube a refusé le téléchargement. Mettez yt-dlp à jour (Réglages → Sons et images → Mettre à jour) puis réessayez.",
         )
     } else if stderr.trim().is_empty() {
         crate::i18n::tr(

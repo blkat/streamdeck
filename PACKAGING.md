@@ -37,4 +37,4 @@ L'installateur est décrit dans [scripts/streamdeck-installer.iss](scripts/strea
 |----------|--------|
 | `ffmpeg: absent` | Vérifier `tools/ffmpeg/` |
 | Clip URL échoue | Ajouter yt-dlp + ffmpeg |
-| Données au mauvais endroit | Données dans `%APPDATA%\Streamdeck`, sauf si `soundboard.db` ou `portable.txt` est à côté du .exe (mode portable). Forcer un dossier : variable `STREAMDECK_DATA_DIR`. Réglages → Sauvegarde affiche le dossier utilisé. |
+| Données au mauvais endroit | Données dans `%APPDATA%\Streamdeck`, sauf si `soundboard.db` ou `portable.txt` est à côté du .exe (mode portable). Forcer un dossier : variable `STREAMDECK_DATA_DIR`. Réglages → Profils et sauvegarde affiche le dossier utilisé. |

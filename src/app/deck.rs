@@ -176,8 +176,8 @@ impl Application {
         let reserved = |(r, c): (i32, i32)| crate::navigation::is_reserved_slot(r, c, at_root);
         if reserved(from) || reserved(to) {
             self.set_status(SharedString::from(crate::i18n::tr(
-                "Home and Back keys stay in place (Settings → Grid to hide them).",
-                "Les touches Accueil et Retour restent en place (Réglages → Grille pour les masquer).",
+                "Home and Back keys stay in place (Settings → Grid & shortcuts to hide them).",
+                "Les touches Accueil et Retour restent en place (Réglages → Grille et raccourcis pour les masquer).",
             )));
             return Ok(());
         }

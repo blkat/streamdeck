@@ -124,7 +124,7 @@ impl Application {
 
     pub(super) fn load_settings_ui(self: &Rc<Self>) {
         self.populate_settings_ui();
-        self.ui.set_settings_section("audio".into());
+        self.ui.set_settings_section("general".into());
         self.open_utility_modal(UtilityModal::Settings);
         self.refresh_ytdlp_version();
     }

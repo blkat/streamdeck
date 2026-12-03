@@ -1,12 +1,12 @@
 import { Theme } from "theme.slint";
-import { IconButton, Button2, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard, SlimSlider } from "controls.slint";
+import { IconButton, Button2, SettingRow, Segmented, Stepper, Switch, NavItem, ActionCard, SlimSlider, SubHeading, Disclosure } from "controls.slint";
 import { ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
 import { ProfilesList, ProfileItem } from "profiles.slint";
 
 // Panneau de réglages unique, taille fixe : menu à gauche, section à droite.
 // Chaque modification est enregistrée aussitôt (callback `changed`), pas de bouton Sauver.
 export component SettingsPanel inherits Rectangle {
-    in-out property <string> section: "audio";
+    in-out property <string> section: "general";
 
     // Audio
     in property <[string]> output-devices;
@@ -89,7 +89,7 @@ export component SettingsPanel inherits Rectangle {
     HorizontalLayout {
         // --- Menu latéral ---
         Rectangle {
-            width: 168px;
+            width: 188px;
             background: Theme.surface-1;
             VerticalLayout {
                 padding: Theme.sp-2;
@@ -107,64 +107,40 @@ export component SettingsPanel inherits Rectangle {
                     }
                 }
                 NavItem {
+                    text: @tr("General");
+                    icon: @image-url("icons/ui/settings.svg");
+                    selected: root.section == "general";
+                    clicked => { root.section = "general"; }
+                }
+                NavItem {
+                    text: @tr("Grid & shortcuts");
+                    icon: @image-url("icons/ui/grid.svg");
+                    selected: root.section == "grid";
+                    clicked => { root.section = "grid"; }
+                }
+                NavItem {
                     text: @tr("Audio");
                     icon: @image-url("icons/ui/volume.svg");
                     selected: root.section == "audio";
                     clicked => { root.section = "audio"; }
                 }
                 NavItem {
-                    text: @tr("Sounds");
+                    text: @tr("Sounds & images");
                     icon: @image-url("icons/ui/music.svg");
-                    selected: root.section == "sounds";
-                    clicked => { root.section = "sounds"; }
+                    selected: root.section == "library";
+                    clicked => { root.section = "library"; }
                 }
                 NavItem {
-                    text: @tr("Images");
-                    icon: @image-url("icons/ui/photo.svg");
-                    selected: root.section == "images";
-                    clicked => { root.section = "images"; }
-                }
-                NavItem {
-                    text: @tr("Profiles");
+                    text: @tr("Profiles & backup");
                     icon: @image-url("icons/ui/layers.svg");
                     selected: root.section == "profiles";
                     clicked => { root.section = "profiles"; }
-                }
-                NavItem {
-                    text: @tr("Backup");
-                    icon: @image-url("icons/ui/archive.svg");
-                    selected: root.section == "backup";
-                    clicked => { root.section = "backup"; }
-                }
-                NavItem {
-                    text: @tr("Grid");
-                    icon: @image-url("icons/ui/grid.svg");
-                    selected: root.section == "grid";
-                    clicked => { root.section = "grid"; }
-                }
-                NavItem {
-                    text: @tr("Shortcuts");
-                    icon: @image-url("icons/ui/keyboard.svg");
-                    selected: root.section == "shortcuts";
-                    clicked => { root.section = "shortcuts"; }
-                }
-                NavItem {
-                    text: @tr("Window");
-                    icon: @image-url("icons/ui/app-window.svg");
-                    selected: root.section == "window";
-                    clicked => { root.section = "window"; }
                 }
                 NavItem {
                     text: "OBS";
                     icon: @image-url("icons/ui/broadcast.svg");
                     selected: root.section == "obs";
                     clicked => { root.section = "obs"; }
-                }
-                NavItem {
-                    text: @tr("Advanced");
-                    icon: @image-url("icons/ui/adjustments.svg");
-                    selected: root.section == "advanced";
-                    clicked => { root.section = "advanced"; }
                 }
                 Rectangle { vertical-stretch: 1; }
                 NavItem {
@@ -199,16 +175,12 @@ export component SettingsPanel inherits Rectangle {
                     padding-right: Theme.sp-2;
                     spacing: Theme.sp-2;
                     Text {
-                        text: root.section == "audio" ? @tr("Audio")
-                            : root.section == "sounds" ? @tr("Sounds")
-                            : root.section == "images" ? @tr("Images")
-                            : root.section == "profiles" ? @tr("Profiles")
-                            : root.section == "backup" ? @tr("Backup")
-                            : root.section == "grid" ? @tr("Grid")
-                            : root.section == "shortcuts" ? @tr("Shortcuts")
-                            : root.section == "window" ? @tr("Window")
-                            : root.section == "obs" ? "OBS"
-                            : @tr("Advanced");
+                        text: root.section == "general" ? @tr("General")
+                            : root.section == "grid" ? @tr("Grid & shortcuts")
+                            : root.section == "audio" ? @tr("Audio")
+                            : root.section == "library" ? @tr("Sounds & images")
+                            : root.section == "profiles" ? @tr("Profiles & backup")
+                            : "OBS";
                         color: Theme.text;
                         font-size: Theme.font-lg;
                         font-weight: 600;
@@ -248,12 +220,11 @@ export component SettingsPanel inherits Rectangle {
                     padding-bottom: Theme.sp-4;
                     alignment: start;
 
-                    // Avec plusieurs profils : dire si la section vaut pour le profil actif ou pour tous.
-                    if root.multi-profile && root.section != "profiles" && root.section != "backup": Rectangle {
-                        private property <bool> own: root.section == "audio" || root.section == "grid"
-                            || root.section == "shortcuts" || root.section == "window";
+
+                    // Avec plusieurs profils : légende de l'icône « par profil ».
+                    if root.multi-profile && (root.section == "general" || root.section == "grid" || root.section == "audio"): Rectangle {
                         border-radius: Theme.radius-sm;
-                        background: own ? Theme.accent.with-alpha(0.12) : Theme.surface-1;
+                        background: Theme.accent.with-alpha(0.12);
                         HorizontalLayout {
                             padding: Theme.sp-2;
                             padding-left: Theme.sp-3;
@@ -264,7 +235,7 @@ export component SettingsPanel inherits Rectangle {
                                     source: @image-url("icons/ui/layers.svg");
                                     width: 14px;
                                     height: 14px;
-                                    colorize: own ? Theme.accent : Theme.text-3;
+                                    colorize: Theme.accent;
                                 }
                             }
                             Text {
@@ -273,10 +244,163 @@ export component SettingsPanel inherits Rectangle {
                                 font-size: Theme.font-xs;
                                 color: Theme.text-2;
                                 vertical-alignment: center;
-                                text: root.section == "window"
-                                    ? @tr("« Keep on top » applies to the profile « {} » only. The language is shared by all profiles.", root.profile-name)
-                                    : own ? @tr("These settings apply to the profile « {} » only.", root.profile-name)
-                                    : @tr("Shared by all profiles.");
+                                text: @tr("Settings with this icon apply to the profile « {} » only. The others are shared by all profiles.", root.profile-name);
+                            }
+                        }
+                    }
+
+                    // ===== Général =====
+                    if root.section == "general": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Language");
+                            Segmented {
+                                options: ["English", "Français"];
+                                index: root.language == "fr" ? 1 : 0;
+                                selected(i) => {
+                                    root.language = i == 1 ? "fr" : "en";
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Keep on top");
+                            hint: @tr("The deck stays above other windows.");
+                            per-profile: root.multi-profile;
+                            last: true;
+                            Switch {
+                                checked <=> root.always-on-top;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        Rectangle { height: Theme.sp-3; }
+                        shells := Disclosure {
+                            text: @tr("Script interpreters (advanced)");
+                        }
+                        if shells.open: VerticalLayout {
+                            padding-left: Theme.sp-1;
+                        Text {
+                            text: @tr("Leave empty to detect them automatically.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        VerticalLayout {
+                            padding-top: Theme.sp-2;
+                            spacing: Theme.sp-2;
+                            LineEdit {
+                                text <=> root.shell-powershell;
+                                placeholder-text: "PowerShell — C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-cmd;
+                                placeholder-text: "CMD — C:\\Windows\\System32\\cmd.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-bash;
+                                placeholder-text: "Bash — C:\\Program Files\\Git\\bin\\bash.exe";
+                                edited => { root.changed(); }
+                            }
+                            LineEdit {
+                                text <=> root.shell-python;
+                                placeholder-text: "Python — python";
+                                edited => { root.changed(); }
+                            }
+                        }
+                        }
+                    }
+
+                    // ===== Grille et raccourcis =====
+                    if root.section == "grid": VerticalLayout {
+                        SubHeading { text: @tr("Grid"); }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Rows");
+                            hint: @tr("From 1 to 8.");
+                            Stepper {
+                                value: root.grid-rows;
+                                minimum: 1;
+                                maximum: 8;
+                                changed(v) => {
+                                    root.grid-rows = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Columns");
+                            hint: @tr("From 1 to 10.");
+                            Stepper {
+                                value: root.grid-cols;
+                                minimum: 1;
+                                maximum: 10;
+                                changed(v) => {
+                                    root.grid-cols = v;
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Home key");
+                            hint: @tr("Centre key that brings you back to the home page. Off: the centre becomes a normal key.");
+                            Switch {
+                                checked <=> root.show-home;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Back key in folders");
+                            hint: @tr("Bottom-right key inside folders. The arrow in the top bar always works too.");
+                            last: true;
+                            Switch {
+                                checked <=> root.show-back;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        Text {
+                            text: @tr("{} keys. If you shrink the grid, keys outside it are hidden, not deleted: they come back when you enlarge it. Keyboard letters cover the first 4 rows × 10 columns.", root.grid-rows * root.grid-cols);
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        SubHeading { text: @tr("Keyboard shortcuts"); }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Shortcuts in the app");
+                            hint: @tr("When the deck window is active, press a letter to trigger the matching key (A Z E R T / Q S D F G / W X C V B…).");
+                            Switch {
+                                checked <=> root.grid-shortcuts;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Shortcuts everywhere");
+                            hint: @tr("Trigger the keys even when you are in a game, a call or another app: {} + the key's letter. {} + Space stops all sounds.", root.global-modifiers-label, root.global-modifiers-label);
+                            Switch {
+                                checked <=> root.global-hotkeys;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        if root.global-hotkeys: SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Modifier keys");
+                            hint: root.global-hotkey-failures > 0
+                                ? @tr("{} shortcut(s) already used by another app: try another combination.", root.global-hotkey-failures)
+                                : @tr("Ctrl+Alt = AltGr on a French keyboard (€, @, #…): avoid it if you type those characters.");
+                            Segmented {
+                                options: ["Ctrl+Alt+Maj", "Ctrl+Maj", "Alt+Maj", "Ctrl+Alt"];
+                                index: root.global-modifiers == "ctrl_shift" ? 1 : root.global-modifiers == "alt_shift" ? 2 : root.global-modifiers == "ctrl_alt" ? 3 : 0;
+                                selected(i) => {
+                                    root.global-modifiers = i == 1 ? "ctrl_shift" : i == 2 ? "alt_shift" : i == 3 ? "ctrl_alt" : "ctrl_alt_shift";
+                                    root.changed();
+                                }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;                            label: @tr("Show letters on keys");
+                            hint: @tr("Small letter in the corner of each key.");
+                            last: true;
+                            Switch {
+                                checked <=> root.show-letters;
+                                toggled => { root.changed(); }
                             }
                         }
                     }
@@ -284,7 +408,7 @@ export component SettingsPanel inherits Rectangle {
                     // ===== Audio =====
                     if root.section == "audio": VerticalLayout {
                         SettingRow {
-                            label: @tr("Output");
+                            per-profile: root.multi-profile;                            label: @tr("Output");
                             hint: @tr("Where the deck plays its sounds. A virtual cable (e.g. VB-CABLE) sends them into Discord, OBS or a call.");
                             ComboBox {
                                 width: 190px;
@@ -294,7 +418,7 @@ export component SettingsPanel inherits Rectangle {
                             }
                         }
                         SettingRow {
-                            label: @tr("Also play on");
+                            per-profile: root.multi-profile;                            label: @tr("Also play on");
                             hint: @tr("Hear the sounds yourself while sending them to Discord: main output = virtual cable, here = your headphones.");
                             ComboBox {
                                 width: 190px;
@@ -304,7 +428,7 @@ export component SettingsPanel inherits Rectangle {
                             }
                         }
                         if root.second-output-index > 0: SettingRow {
-                            label: @tr("Volume on this output");
+                            per-profile: root.multi-profile;                            label: @tr("Volume on this output");
                             HorizontalLayout {
                                 spacing: Theme.sp-2;
                                 width: 190px;
@@ -327,7 +451,7 @@ export component SettingsPanel inherits Rectangle {
                             }
                         }
                         SettingRow {
-                            label: @tr("If a sound is already playing");
+                            per-profile: root.multi-profile;                            label: @tr("If a sound is already playing");
                             hint: root.policy-index == 0 ? @tr("The new sound replaces it.")
                                 : root.policy-index == 1 ? @tr("Both sounds play together.")
                                 : @tr("Sounds play together, up to a limit.");
@@ -341,7 +465,7 @@ export component SettingsPanel inherits Rectangle {
                             }
                         }
                         if root.policy-index == 2: SettingRow {
-                            label: @tr("Sounds at once");
+                            per-profile: root.multi-profile;                            label: @tr("Sounds at once");
                             last: true;
                             Stepper {
                                 value: root.max-channels.to-float();
@@ -355,12 +479,12 @@ export component SettingsPanel inherits Rectangle {
                         }
                     }
 
-                    // ===== Sons =====
-                    if root.section == "sounds": VerticalLayout {
+                    // ===== Sons et images =====
+                    if root.section == "library": VerticalLayout {
                         SettingRow {
                             label: @tr("Volume of added sounds");
                             hint: root.lufs-index == -1
-                                ? @tr("Custom value: {} LUFS (see Advanced).", root.lufs)
+                                ? @tr("Custom value: {} LUFS (see « Fine tuning » below).", root.lufs)
                                 : @tr("Evens out the volume of imported and recorded sounds (needs ffmpeg).");
                             Segmented {
                                 options: [@tr("Soft"), @tr("Normal"), @tr("Loud")];
@@ -374,7 +498,6 @@ export component SettingsPanel inherits Rectangle {
                         SettingRow {
                             label: @tr("Max recording length");
                             hint: @tr("Recording stops by itself after this time.");
-                            last: true;
                             Stepper {
                                 value: root.capture-max-s.to-float();
                                 minimum: 10;
@@ -387,9 +510,35 @@ export component SettingsPanel inherits Rectangle {
                                 }
                             }
                         }
+                        SettingRow {
+                            label: @tr("YouTube downloads (yt-dlp)");
+                            hint: root.ytdlp-version == ""
+                                ? @tr("Update it when YouTube downloads start failing.")
+                                : @tr("Version {}. Update it when YouTube downloads start failing.", root.ytdlp-version);
+                            last: true;
+                            Button2 {
+                                text: root.ytdlp-updating ? @tr("Updating…") : @tr("Update");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/refresh.svg");
+                                clicked => { if (!root.ytdlp-updating) { root.update-ytdlp(); } }
+                            }
+                        }
+                        lufs-more := Disclosure {
+                            text: @tr("Fine tuning");
+                        }
+                        if lufs-more.open: SettingRow {
+                            label: @tr("Exact target loudness (LUFS)");
+                            hint: @tr("-23 = soft, -16 = normal, -14 = loud.");
+                            last: true;
+                            LineEdit {
+                                width: 80px;
+                                text <=> root.lufs;
+                                edited => { root.changed(); }
+                            }
+                        }
+                        SubHeading { text: @tr("Sounds"); }
                         VerticalLayout {
-                        padding-top: Theme.sp-3;
-                        spacing: Theme.sp-2;
+                            spacing: Theme.sp-2;
                         ActionCard {
                             title: @tr("Sound library");
                             description: @tr("Import, listen to and delete your sounds.");
@@ -415,22 +564,21 @@ export component SettingsPanel inherits Rectangle {
                             clicked => { root.open-url(); }
                         }
                         }
-                    }
-
-                    // ===== Images =====
-                    if root.section == "images": VerticalLayout {
-                        padding-top: Theme.sp-1;
-                        spacing: Theme.sp-2;
-                        ActionCard {
-                            title: @tr("Image library");
-                            description: @tr("Pictures you can put on your keys: import a file or download from a link.");
-                            icon: @image-url("icons/ui/photo.svg");
-                            clicked => { root.open-image-library(); }
+                        SubHeading { text: @tr("Images"); }
+                        VerticalLayout {
+                            padding-top: Theme.sp-1;
+                            ActionCard {
+                                title: @tr("Image library");
+                                description: @tr("Pictures you can put on your keys: import a file or download from a link.");
+                                icon: @image-url("icons/ui/photo.svg");
+                                clicked => { root.open-image-library(); }
+                            }
                         }
                     }
 
-                    // ===== Profils =====
-                    if root.section == "profiles": ProfilesList {
+                    // ===== Profils et sauvegarde =====
+                    if root.section == "profiles": VerticalLayout {
+                        ProfilesList {
                         profiles: root.profiles;
                         confirm-delete-id <=> root.profile-confirm-delete;
                         use-profile(id) => { root.profile-use(id); }
@@ -438,9 +586,7 @@ export component SettingsPanel inherits Rectangle {
                         delete(id) => { root.profile-delete(id); }
                         create => { root.profile-create(); }
                     }
-
-                    // ===== Sauvegarde : export / import =====
-                    if root.section == "backup": VerticalLayout {
+                        SubHeading { text: @tr("Backup"); }
                         SettingRow {
                             label: @tr("Export the whole deck");
                             hint: @tr("All profiles, keys and the whole sound library in one .sdeck file. Keep it as a backup or open it on another PC.");
@@ -535,127 +681,6 @@ export component SettingsPanel inherits Rectangle {
                         }
                     }
 
-                    // ===== Grille =====
-                    if root.section == "grid": VerticalLayout {
-                        SettingRow {
-                            label: @tr("Rows");
-                            hint: @tr("From 1 to 8.");
-                            Stepper {
-                                value: root.grid-rows;
-                                minimum: 1;
-                                maximum: 8;
-                                changed(v) => {
-                                    root.grid-rows = v;
-                                    root.changed();
-                                }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Columns");
-                            hint: @tr("From 1 to 10.");
-                            Stepper {
-                                value: root.grid-cols;
-                                minimum: 1;
-                                maximum: 10;
-                                changed(v) => {
-                                    root.grid-cols = v;
-                                    root.changed();
-                                }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Home key");
-                            hint: @tr("Centre key that brings you back to the home page. Off: the centre becomes a normal key.");
-                            Switch {
-                                checked <=> root.show-home;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Back key in folders");
-                            hint: @tr("Bottom-right key inside folders. The arrow in the top bar always works too.");
-                            last: true;
-                            Switch {
-                                checked <=> root.show-back;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                        Text {
-                            text: @tr("{} keys. If you shrink the grid, keys outside it are hidden, not deleted: they come back when you enlarge it. Keyboard letters cover the first 4 rows × 10 columns.", root.grid-rows * root.grid-cols);
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    // ===== Raccourcis =====
-                    if root.section == "shortcuts": VerticalLayout {
-                        SettingRow {
-                            label: @tr("Shortcuts in the app");
-                            hint: @tr("When the deck window is active, press a letter to trigger the matching key (A Z E R T / Q S D F G / W X C V B…).");
-                            Switch {
-                                checked <=> root.grid-shortcuts;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Shortcuts everywhere");
-                            hint: @tr("Trigger the keys even when you are in a game, a call or another app: {} + the key's letter. {} + Space stops all sounds.", root.global-modifiers-label, root.global-modifiers-label);
-                            Switch {
-                                checked <=> root.global-hotkeys;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                        if root.global-hotkeys: SettingRow {
-                            label: @tr("Modifier keys");
-                            hint: root.global-hotkey-failures > 0
-                                ? @tr("{} shortcut(s) already used by another app: try another combination.", root.global-hotkey-failures)
-                                : @tr("Ctrl+Alt = AltGr on a French keyboard (€, @, #…): avoid it if you type those characters.");
-                            Segmented {
-                                options: ["Ctrl+Alt+Maj", "Ctrl+Maj", "Alt+Maj", "Ctrl+Alt"];
-                                index: root.global-modifiers == "ctrl_shift" ? 1 : root.global-modifiers == "alt_shift" ? 2 : root.global-modifiers == "ctrl_alt" ? 3 : 0;
-                                selected(i) => {
-                                    root.global-modifiers = i == 1 ? "ctrl_shift" : i == 2 ? "alt_shift" : i == 3 ? "ctrl_alt" : "ctrl_alt_shift";
-                                    root.changed();
-                                }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Show letters on keys");
-                            hint: @tr("Small letter in the corner of each key.");
-                            last: true;
-                            Switch {
-                                checked <=> root.show-letters;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                    }
-
-                    // ===== Fenêtre =====
-                    if root.section == "window": VerticalLayout {
-                        SettingRow {
-                            label: @tr("Keep on top");
-                            hint: @tr("The deck stays above other windows.");
-                            Switch {
-                                checked <=> root.always-on-top;
-                                toggled => { root.changed(); }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Language");
-                            last: true;
-                            Segmented {
-                                options: ["English", "Français"];
-                                index: root.language == "fr" ? 1 : 0;
-                                selected(i) => {
-                                    root.language = i == 1 ? "fr" : "en";
-                                    root.changed();
-                                }
-                            }
-                        }
-                    }
-
-                    // ===== OBS =====
                     if root.section == "obs": VerticalLayout {
                         Text {
                             text: @tr("OBS keys switch scenes, mute the mic, show or hide a source, start the live stream or the recording. In OBS (version 28 or newer): Tools → WebSocket Server Settings → tick « Enable WebSocket server », then copy the port and the password here.");
@@ -698,68 +723,6 @@ export component SettingsPanel inherits Rectangle {
                                 has-icon: true;
                                 icon: root.obs-ok ? @image-url("icons/ui/check.svg") : @image-url("icons/ui/refresh.svg");
                                 clicked => { if (!root.obs-loading) { root.obs-test(); } }
-                            }
-                        }
-                    }
-
-                    // ===== Avancé =====
-                    if root.section == "advanced": VerticalLayout {
-                        SettingRow {
-                            label: @tr("YouTube downloads (yt-dlp)");
-                            hint: root.ytdlp-version == ""
-                                ? @tr("Update it when YouTube downloads start failing.")
-                                : @tr("Version {}. Update it when YouTube downloads start failing.", root.ytdlp-version);
-                            Button2 {
-                                text: root.ytdlp-updating ? @tr("Updating…") : @tr("Update");
-                                has-icon: true;
-                                icon: @image-url("icons/ui/refresh.svg");
-                                clicked => { if (!root.ytdlp-updating) { root.update-ytdlp(); } }
-                            }
-                        }
-                        SettingRow {
-                            label: @tr("Exact target loudness (LUFS)");
-                            hint: @tr("-23 = soft, -16 = normal, -14 = loud.");
-                            LineEdit {
-                                width: 80px;
-                                text <=> root.lufs;
-                                edited => { root.changed(); }
-                            }
-                        }
-                        Text {
-                            text: @tr("Script interpreters");
-                            color: Theme.text;
-                            font-size: Theme.font-md;
-                            height: 36px;
-                            vertical-alignment: bottom;
-                        }
-                        Text {
-                            text: @tr("Leave empty to detect them automatically.");
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
-                        }
-                        VerticalLayout {
-                            padding-top: Theme.sp-2;
-                            spacing: Theme.sp-2;
-                            LineEdit {
-                                text <=> root.shell-powershell;
-                                placeholder-text: "PowerShell — C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
-                                edited => { root.changed(); }
-                            }
-                            LineEdit {
-                                text <=> root.shell-cmd;
-                                placeholder-text: "CMD — C:\\Windows\\System32\\cmd.exe";
-                                edited => { root.changed(); }
-                            }
-                            LineEdit {
-                                text <=> root.shell-bash;
-                                placeholder-text: "Bash — C:\\Program Files\\Git\\bin\\bash.exe";
-                                edited => { root.changed(); }
-                            }
-                            LineEdit {
-                                text <=> root.shell-python;
-                                placeholder-text: "Python — python";
-                                edited => { root.changed(); }
                             }
                         }
                     }

@@ -132,6 +132,8 @@ export component SettingRow inherits Rectangle {
     in property <string> label;
     in property <string> hint: "";
     in property <bool> last: false;
+    // Réglage propre au profil actif : petite icône « calques » après le libellé.
+    in property <bool> per-profile: false;
 
     HorizontalLayout {
         padding-top: 10px;
@@ -141,11 +143,24 @@ export component SettingRow inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            Text {
-                text: root.label;
-                color: Theme.text;
-                font-size: Theme.font-md;
-                wrap: word-wrap;
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.label;
+                    color: Theme.text;
+                    font-size: Theme.font-md;
+                    wrap: word-wrap;
+                }
+                if root.per-profile: VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("icons/ui/layers.svg");
+                        width: 13px;
+                        height: 13px;
+                        colorize: Theme.accent;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
             }
             if root.hint != "": Text {
                 text: root.hint;
@@ -417,4 +432,43 @@ export component PanelHeader inherits Rectangle {
 export component FieldLabel inherits Text {
     color: Theme.text-2;
     font-size: Theme.font-sm;
+}
+
+// Intertitre dans une section de réglages (« Grille », « Raccourcis clavier »…).
+export component SubHeading inherits Text {
+    color: Theme.text;
+    font-size: Theme.font-md;
+    font-weight: 600;
+    height: 40px;
+    vertical-alignment: bottom;
+}
+
+// Ligne qu'on déplie (chevron) pour montrer des réglages rarement utiles.
+export component Disclosure inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> open: false;
+
+    height: 32px;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.surface-2 : transparent;
+    HorizontalLayout {
+        padding-left: 4px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.open ? @image-url("icons/ui/chevron-down.svg") : @image-url("icons/ui/chevron-right.svg");
+                width: 16px;
+                height: 16px;
+                colorize: Theme.text-2;
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text-2;
+            font-size: Theme.font-sm;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { clicked => { root.open = !root.open; } }
 }

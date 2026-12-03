@@ -65,8 +65,8 @@ const COMPACT_WINDOW_H: u32 = 362;
 /// la fenêtre ne change pas de taille en passant de l'un à l'autre.
 const PANEL_W: u32 = 620;
 const PANEL_H: u32 = 460;
-const IMAGE_LIBRARY_MODAL_W: u32 = 460;
-const IMAGE_LIBRARY_MODAL_H: u32 = 600;
+const IMAGE_LIBRARY_MODAL_W: u32 = 540;
+const IMAGE_LIBRARY_MODAL_H: u32 = 580;
 
 #[derive(Copy, Clone, Eq, PartialEq)]
 enum UtilityModal {

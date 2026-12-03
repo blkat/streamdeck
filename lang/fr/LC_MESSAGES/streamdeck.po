@@ -142,7 +142,7 @@ msgid "Image URL"
 msgstr "URL image"
 
 msgid "Image library"
-msgstr "Bibliothèque images"
+msgstr "Bibliothèque d'images"
 
 msgid "Images"
 msgstr "Images"
@@ -1008,3 +1008,33 @@ msgstr "Tout est affiché : les applis masquées sont en gris."
 
 msgid "{} apps hidden (Windows tools and the ones you hid)."
 msgstr "{} applis masquées (outils de Windows et celles que vous avez masquées)."
+
+msgid "Choose an image"
+msgstr "Choisir une image"
+
+msgid "Add a file…"
+msgstr "Ajouter un fichier…"
+
+msgid "Image web address"
+msgstr "Adresse web d'une image"
+
+msgid "Name (optional)"
+msgstr "Nom (facultatif)"
+
+msgid "No image yet. Add one from a file or from a web address."
+msgstr "Aucune image pour l'instant. Ajoutez-en une depuis un fichier ou une adresse web."
+
+msgid "Click an image, then « Use ». A double-click works too."
+msgstr "Cliquez sur une image, puis « Utiliser ». Un double-clic marche aussi."
+
+msgid "Images you add here can be put on any key."
+msgstr "Les images ajoutées ici peuvent être posées sur n'importe quelle touche."
+
+msgid "« {} » — not used by any key."
+msgstr "« {} » — utilisée par aucune touche."
+
+msgid "« {} » — used by 1 key."
+msgstr "« {} » — utilisée par 1 touche."
+
+msgid "« {} » — used by {} keys."
+msgstr "« {} » — utilisée par {} touches."

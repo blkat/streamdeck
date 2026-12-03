@@ -6,9 +6,8 @@ import { ProfileMenu, ProfileItem } from "profiles.slint";
 import { LibraryPanel, LibraryItem } from "library-panel.slint";
 import { CapturePanel } from "capture-panel.slint";
 import { SlotEditor, AppItem } from "slot-editor.slint";
-import { ColorPicker, IconPicker, IconItem, Swatch } from "pickers.slint";
+import { ColorPicker, IconPicker, IconItem, Swatch, ImageLibrary, ImageItem } from "pickers.slint";
 import { LibraryRow } from "library-row.slint";
-import { ImageLibraryRow } from "image-library-row.slint";
 import { ExtractPanel } from "extract-panel.slint";
 import { AppTopBar, PlaybackBar, Crumb } from "window-chrome.slint";
 import { ActionBtn } from "action-btn.slint";
@@ -45,11 +44,10 @@ export component AppWindow inherits Window {
     in-out property <bool> show-library: false;
     in-out property <bool> show-image-library: false;
     in-out property <bool> image-library-pick-mode: false;
-    in-out property <[string]> image-library-titles;
+    in-out property <[ImageItem]> image-library-items;
     in-out property <int> image-library-selected: -1;
     in-out property <string> image-library-url: "";
     in-out property <string> image-library-name: "";
-    in-out property <image> image-library-thumb;
     in-out property <bool> show-settings: false;
     in-out property <string> settings-section: "audio";
     in-out property <[ProfileItem]> profiles;
@@ -259,7 +257,6 @@ export component AppWindow inherits Window {
     callback image-library-add-file();
     callback image-library-add-url(string);
     callback image-library-delete();
-    callback image-library-preview();
     callback image-library-choose();
     callback slot-open-image-library();
     callback settings-changed();
@@ -502,107 +499,19 @@ export component AppWindow inherits Window {
         drag => { root.window-drag(); }
     }
 
-    if root.show-image-library: Rectangle {
+    if root.show-image-library: ImageLibrary {
         width: 100%;
         height: 100%;
-        background: #000000cc;
-        image-lib-backdrop := TouchArea {
-            clicked => { root.close-image-library(); }
-        }
-        Rectangle {
-            width: min(460px, parent.width - 20px);
-            height: min(600px, parent.height - 20px);
-            x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
-            background: Theme.bezel;
-            border-radius: 12px;
-            VerticalLayout {
-                padding: 12px;
-                spacing: 6px;
-                Text { text: @tr("Image library"); color: Theme.text; font-size: 12px; font-weight: 700; }
-                ActionBtn {
-                    label: @tr("+ File");
-                    bg: Theme.accent;
-                    pressed => { root.image-library-add-file(); }
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    image-lib-url-input := LineEdit {
-                        horizontal-stretch: 2;
-                        text <=> root.image-library-url;
-                        placeholder-text: @tr("Image URL");
-                        accepted => { root.image-library-add-url(self.text); }
-                    }
-                    image-lib-name-input := LineEdit {
-                        horizontal-stretch: 1;
-                        text <=> root.image-library-name;
-                        placeholder-text: @tr("Name");
-                    }
-                    ActionBtn {
-                        label: "URL";
-                        bg: Theme.btn;
-                        horizontal-stretch: 0;
-                        min-width: 52px;
-                        pressed => { root.image-library-add-url(image-lib-url-input.text); }
-                    }
-                }
-                Rectangle {
-                    height: 72px;
-                    background: #222;
-                    border-radius: 8px;
-                    border-width: 1px;
-                    border-color: #555;
-                    clip: true;
-                    Image {
-                        source: root.image-library-thumb;
-                        width: parent.width;
-                        height: parent.height;
-                        image-fit: contain;
-                    }
-                }
-                Rectangle {
-                    min-height: 220px;
-                    vertical-stretch: 1;
-                    background: #0a0a0a;
-                    border-radius: 8px;
-                    ListView {
-                        for title[idx] in root.image-library-titles: ImageLibraryRow {
-                            title: title;
-                            selected: root.image-library-selected == idx;
-                            clicked => {
-                                root.image-library-selected = idx;
-                                root.image-library-preview();
-                            }
-                        }
-                    }
-                }
-                Text {
-                    text: root.image-library-pick-mode
-                        ? @tr("1) Click an image  2) Select  3) Save in the editor")
-                        : @tr("Shared images — import here, then assign in edit mode.");
-                    color: #888;
-                    font-size: 8px;
-                    wrap: word-wrap;
-                }
-                HorizontalLayout {
-                    spacing: Theme.key-gap;
-                    if root.image-library-pick-mode: ActionBtn {
-                        label: @tr("Select");
-                        bg: Theme.accent;
-                        horizontal-stretch: 0;
-                        min-width: 88px;
-                        pressed => { root.image-library-choose(); }
-                    }
-                    Rectangle { horizontal-stretch: 1; }
-                    ModalDeleteBtn {
-                        pressed => { root.image-library-delete(); }
-                    }
-                    ModalCloseBtn {
-                        pressed => { root.close-image-library(); }
-                    }
-                }
-            }
-        }
+        items: root.image-library-items;
+        selected <=> root.image-library-selected;
+        pick-mode: root.image-library-pick-mode;
+        url <=> root.image-library-url;
+        name <=> root.image-library-name;
+        add-file => { root.image-library-add-file(); }
+        add-url(u) => { root.image-library-add-url(u); }
+        delete => { root.image-library-delete(); }
+        choose => { root.image-library-choose(); }
+        close => { root.close-image-library(); }
     }
 
     if root.show-settings: SettingsPanel {

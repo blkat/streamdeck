@@ -80,10 +80,6 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
         a.report(a.image_library_delete());
     });
     let a = app.clone();
-    app.ui.on_image_library_preview(move || {
-        a.report(a.image_library_preview_thumb());
-    });
-    let a = app.clone();
     app.ui.on_image_library_choose(move || {
         a.report(a.image_library_choose());
     });

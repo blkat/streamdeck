@@ -290,3 +290,194 @@ export component ColorPicker inherits Rectangle {
         }
     }
 }
+
+export struct ImageItem {
+    file: string,
+    name: string,
+    thumb: image,
+    // Nombre de touches qui utilisent l'image (on ne peut pas la supprimer tant qu'il y en a).
+    used: int,
+}
+
+// Bibliothèque d'images des touches : grille de miniatures, ajout par fichier ou adresse.
+// En mode choix (depuis l'éditeur de touche), « Utiliser » pose l'image sur la touche.
+export component ImageLibrary inherits Rectangle {
+    in property <[ImageItem]> items;
+    in-out property <int> selected: -1;
+    in property <bool> pick-mode;
+    in-out property <string> url;
+    in-out property <string> name;
+    callback add-file();
+    callback add-url(string);
+    callback delete();
+    callback choose();
+    callback close();
+
+    private property <bool> has-selection: root.selected >= 0 && root.selected < root.items.length;
+    private property <ImageItem> current: root.has-selection ? root.items[root.selected] : { file: "", name: "", used: 0 };
+
+    PickerCard {
+        title: root.pick-mode ? @tr("Choose an image") : @tr("Image library");
+        card-width: 520px;
+        card-height: 560px;
+        close => { root.close(); }
+
+        // --- Ajouter une image ---
+        VerticalLayout {
+            padding-left: Theme.sp-4;
+            padding-right: Theme.sp-4;
+            padding-bottom: Theme.sp-3;
+            spacing: Theme.sp-2;
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                Button2 {
+                    text: @tr("Add a file…");
+                    has-icon: true;
+                    icon: @image-url("icons/ui/plus.svg");
+                    clicked => { root.add-file(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            HorizontalLayout {
+                spacing: Theme.sp-2;
+                url-input := LineEdit {
+                    horizontal-stretch: 3;
+                    text <=> root.url;
+                    placeholder-text: @tr("Image web address");
+                    accepted => { root.add-url(self.text); }
+                }
+                LineEdit {
+                    horizontal-stretch: 0;
+                    width: 130px;
+                    text <=> root.name;
+                    placeholder-text: @tr("Name (optional)");
+                }
+                Button2 {
+                    text: @tr("Download");
+                    has-icon: true;
+                    icon: @image-url("icons/ui/download.svg");
+                    clicked => { root.add-url(url-input.text); }
+                }
+            }
+        }
+
+        // --- Grille de miniatures ---
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.bg;
+            border-width: 1px;
+            border-color: Theme.border;
+            if root.items.length == 0: Text {
+                text: @tr("No image yet. Add one from a file or from a web address.");
+                color: Theme.text-3;
+                font-size: Theme.font-sm;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                width: parent.width - 48px;
+                x: 24px;
+            }
+            flick := Flickable {
+                private property <length> cell: 96px;
+                private property <length> label-h: 20px;
+                private property <int> cols: max(1, floor((self.width - 2 * Theme.sp-3) / self.cell));
+                private property <length> gap: (self.width - 2 * Theme.sp-3 - self.cols * self.cell) / max(1, self.cols);
+                viewport-height: ceil(root.items.length / self.cols) * (self.cell + self.label-h) + 2 * Theme.sp-3;
+                for item[i] in root.items: Rectangle {
+                    x: Theme.sp-3 + flick.gap / 2 + mod(i, flick.cols) * (flick.cell + flick.gap);
+                    y: Theme.sp-3 + floor(i / flick.cols) * (flick.cell + flick.label-h);
+                    width: flick.cell - 8px;
+                    height: flick.cell - 8px + flick.label-h;
+                    thumb := Rectangle {
+                        y: 0;
+                        height: parent.width;
+                        border-radius: Theme.radius;
+                        background: Theme.surface-2;
+                        border-width: i == root.selected ? 2px : 1px;
+                        border-color: i == root.selected ? Theme.accent
+                            : (t.has-hover ? Theme.border-strong : Theme.border);
+                        clip: true;
+                        Image {
+                            source: item.thumb;
+                            width: parent.width - 10px;
+                            height: parent.height - 10px;
+                            x: 5px;
+                            y: 5px;
+                            image-fit: contain;
+                        }
+                        // Pastille : nombre de touches qui utilisent l'image.
+                        if item.used > 0: Rectangle {
+                            x: parent.width - self.width - 4px;
+                            y: 4px;
+                            height: 16px;
+                            width: max(16px, used-text.preferred-width + 8px);
+                            border-radius: 8px;
+                            background: #000000b0;
+                            used-text := Text {
+                                text: item.used;
+                                color: Theme.text;
+                                font-size: Theme.font-xs;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        y: thumb.height + 3px;
+                        width: parent.width;
+                        text: item.name;
+                        color: i == root.selected ? Theme.text : Theme.text-2;
+                        font-size: Theme.font-xs;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                    t := TouchArea {
+                        clicked => { root.selected = i; }
+                        double-clicked => {
+                            root.selected = i;
+                            if (root.pick-mode) { root.choose(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // --- Pied : informations sur la sélection + actions ---
+        HorizontalLayout {
+            padding: Theme.sp-3;
+            padding-left: Theme.sp-4;
+            spacing: Theme.sp-2;
+            Text {
+                horizontal-stretch: 1;
+                text: !root.has-selection
+                    ? (root.pick-mode ? @tr("Click an image, then « Use ». A double-click works too.")
+                        : @tr("Images you add here can be put on any key."))
+                    : root.current.used == 0 ? @tr("« {} » — not used by any key.", root.current.name)
+                    : root.current.used == 1 ? @tr("« {} » — used by 1 key.", root.current.name)
+                    : @tr("« {} » — used by {} keys.", root.current.name, root.current.used);
+                color: Theme.text-3;
+                font-size: Theme.font-xs;
+                vertical-alignment: center;
+                wrap: word-wrap;
+            }
+            if root.has-selection && root.current.used == 0: Button2 {
+                text: @tr("Delete");
+                variant: "danger-soft";
+                has-icon: true;
+                icon: @image-url("icons/ui/trash.svg");
+                clicked => { root.delete(); }
+            }
+            if root.pick-mode: Button2 {
+                text: @tr("Use");
+                variant: root.has-selection ? "primary" : "secondary";
+                has-icon: true;
+                icon: @image-url("icons/ui/check.svg");
+                clicked => { root.choose(); }
+            }
+            if !root.pick-mode: Button2 {
+                text: @tr("Close");
+                clicked => { root.close(); }
+            }
+        }
+    }
+}

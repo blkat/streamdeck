@@ -2,7 +2,13 @@
 
 ## Utilisateur final
 
-Pas besoin de Rust. Décompressez le package (`sd-rs.exe` + `tools/`), lancez l’exe.  
+Pas besoin de Rust. Deux choix :
+
+- **Installation** : lancez `Streamdeck-<version>-installation.exe` (sans droits administrateur).
+  Vos sons, images et réglages vont dans `%APPDATA%\Streamdeck`.
+- **Portable** : décompressez `Streamdeck-<version>-portable.zip` où vous voulez (clé USB…)
+  et lancez `sd-rs.exe`. Tout reste dans ce dossier.
+
 Utilisation : [GUIDE.md](GUIDE.md).
 
 ## Développeur
@@ -55,8 +61,9 @@ Premier build : plusieurs minutes. Release : `cargo build --release`.
 
 ## Données
 
-Créées au 1er lancement à côté de l’exe (ou racine projet en `cargo run`) :  
-`soundboard.db`, `assets/`, `logs/`, `temp/`.
+Créées au 1er lancement : `soundboard.db`, `assets/`, `logs/`, `temp/`, `backups/`.
+Dans `%APPDATA%\Streamdeck`, ou à côté de l’exe en mode portable (`portable.txt`,
+ou une `soundboard.db` déjà présente — c'est le cas à la racine du projet en `cargo run`).
 
 Package complet : [PACKAGING.md](PACKAGING.md).
 

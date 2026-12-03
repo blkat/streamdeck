@@ -1,43 +1,36 @@
 # Distribution
 
-Livrer `sd-rs` avec ffmpeg embarqué (sans dépendre du PATH utilisateur).
+Deux versions, préparées par une seule commande :
 
-## Contenu attendu
+| Fichier (dans `dist\`) | Pour qui | Programme | Données (base, sons, images, réglages) |
+|---|---|---|---|
+| `Streamdeck-<version>-installation.exe` | installation sur un PC | `%LOCALAPPDATA%\Programs\Streamdeck` | `%APPDATA%\Streamdeck` |
+| `Streamdeck-<version>-portable.zip` | clé USB, sans installation | le dossier décompressé | le même dossier (`portable.txt`) |
 
-```
-Streamdeck/
-  sd-rs.exe
-  tools/ffmpeg/   (ffmpeg.exe, ffprobe.exe)
-  tools/yt-dlp/   (optionnel)
-  assets/sounds/
-  assets/images/
-  GUIDE.md
-  THIRD_PARTY.md
-```
+L'installateur ne demande pas de droits administrateur. Il crée un raccourci dans le menu
+Démarrer (et sur le bureau si on coche la case) et une entrée dans Paramètres Windows →
+Applications pour désinstaller. La désinstallation propose de supprimer aussi les données
+(non par défaut) : une réinstallation ou une nouvelle version retrouve le deck.
 
-## Assemblage (Windows)
+Les fichiers ne sont pas signés : Windows affiche « Windows a protégé votre ordinateur »
+au premier lancement → « Informations complémentaires » → « Exécuter quand même ».
 
-1. Placer ffmpeg (et yt-dlp si besoin) — [tools/README.md](tools/README.md)
-2. Optionnel : `.\scripts\reset-user-data.ps1` (nettoyer les données de test)
-3. Assembler :
+## Préparer les deux versions
+
+Prérequis : ffmpeg (et yt-dlp) dans `tools/` — [tools/README.md](tools/README.md) ;
+Inno Setup 6 pour l'installateur (`winget install JRSoftware.InnoSetup`).
 
 ```powershell
 .\scripts\prepare-release.ps1
-.\scripts\prepare-release.ps1 -Version auto
-.\scripts\prepare-release.ps1 -SkipBuild
+.\scripts\prepare-release.ps1 -SkipBuild   # sans recompiler
 ```
 
-Sortie : `dist\Streamdeck\`. Tester : `.\sd-rs.exe` — statut `ffmpeg: OK`.
-
-## Installeur
-
-Inno Setup : modèle [scripts/streamdeck-installer.iss.example](scripts/streamdeck-installer.iss.example).  
-Source : `dist\Streamdeck\*`.
+La version vient de `Cargo.toml`. Sans Inno Setup, seul le `.zip` est produit.
+L'installateur est décrit dans [scripts/streamdeck-installer.iss](scripts/streamdeck-installer.iss).
 
 ## Notes
 
-- Préférer `tools/` au PATH système.
-- Linux : même structure, ou dépendance paquet `ffmpeg`.
+- Les outils de `tools/` passent avant ceux du PATH.
 - Licences : [THIRD_PARTY.md](THIRD_PARTY.md).
 
 | Symptôme | Action |

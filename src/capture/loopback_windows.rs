@@ -66,7 +66,7 @@ pub fn loopback_label(device_name: Option<&str>) -> String {
 fn find_render_device(name: Option<&str>) -> Result<Device> {
     let wanted = name.map(str::trim).filter(|s| !s.is_empty());
     let Some(wanted) = wanted else {
-        return get_default_device(&Direction::Render).context("aucune sortie audio par défaut");
+        return get_default_device(&Direction::Render).context(crate::i18n::tr("no default audio output", "aucune sortie audio par défaut"));
     };
     let coll = DeviceCollection::new(&Direction::Render).context("liste des sorties audio")?;
     for dev in &coll {
@@ -75,7 +75,7 @@ fn find_render_device(name: Option<&str>) -> Result<Device> {
             return Ok(dev);
         }
     }
-    anyhow::bail!("sortie audio « {wanted} » introuvable (débranchée ?)")
+    anyhow::bail!(crate::i18n::tr(&format!("audio output « {wanted} » not found (unplugged?)"), &format!("sortie audio « {wanted} » introuvable (débranchée ?)")))
 }
 
 pub struct LoopbackSession {
@@ -120,7 +120,7 @@ impl LoopbackSession {
 
         let (sample_rate, channels) = ready_rx
             .recv()
-            .context("le thread de capture s'est arrêté")?
+            .context(crate::i18n::tr("the capture stopped", "la capture s'est arrêtée"))?
             .context("capture sortie PC")?;
 
         Ok(Self {
@@ -142,7 +142,7 @@ impl LoopbackSession {
         if let Some(handle) = self.thread.take() {
             match handle.join() {
                 Ok(res) => res.context("capture sortie PC interrompue")?,
-                Err(_) => anyhow::bail!("le thread de capture a planté"),
+                Err(_) => anyhow::bail!(crate::i18n::tr("the capture crashed", "la capture a planté")),
             }
         }
         let samples = std::mem::take(&mut *self.samples.lock().unwrap_or_else(|e| e.into_inner()));

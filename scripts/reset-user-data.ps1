@@ -1,64 +1,35 @@
-# Supprime sons, images et programmation des touches (base SQLite + fichiers).
-# Usage:
-#   .\scripts\reset-user-data.ps1              # projet + dist\Streamdeck
-#   .\scripts\reset-user-data.ps1 -Target project
-#   .\scripts\reset-user-data.ps1 -Target dist
+# Repart d'un deck vierge : supprime la base (touches, profils, réglages), les sons,
+# les images, les sauvegardes et les journaux. IRREVERSIBLE (exportez d'abord le deck
+# si besoin : Réglages -> Sauvegarde).
 #
-# Fermez sd-rs.exe avant d'exécuter ce script.
+# Usage :
+#   .\scripts\reset-user-data.ps1                  # données du projet (cargo run)
+#   .\scripts\reset-user-data.ps1 -Target appdata  # données de la version installee
+#
+# Fermez sd-rs.exe avant.
 
 param(
-    [ValidateSet("project", "dist", "all")]
-    [string]$Target = "all"
+    [ValidateSet("project", "appdata")]
+    [string]$Target = "project"
 )
 
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$Dir = if ($Target -eq "appdata") { Join-Path $env:APPDATA "Streamdeck" } else { $Root }
 
-$BaseDirs = @()
-if ($Target -eq "project" -or $Target -eq "all") {
-    $BaseDirs += $Root
+if (Get-Process sd-rs -ErrorAction SilentlyContinue) {
+    throw "sd-rs.exe est ouvert : fermez-le d'abord."
 }
-if ($Target -eq "dist" -or $Target -eq "all") {
-    $BaseDirs += (Join-Path $Root "dist\Streamdeck")
-}
+Write-Host "Nettoyage : $Dir"
 
-function Clear-DirContents {
-    param([string]$Dir)
-    if (-not (Test-Path $Dir)) {
-        New-Item -ItemType Directory -Path $Dir -Force | Out-Null
-        return
-    }
-    Get-ChildItem -LiteralPath $Dir -Force -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -ne ".gitkeep" } |
-        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-}
-
-foreach ($base in $BaseDirs) {
-    if (-not (Test-Path $base)) {
-        Write-Host "Ignore (absent): $base"
-        continue
-    }
-    Write-Host "Nettoyage: $base"
-
-    $db = Join-Path $base "soundboard.db"
-    if (Test-Path $db) {
-        Remove-Item -LiteralPath $db -Force
-        Write-Host "  - soundboard.db supprime"
-    }
-
-    Clear-DirContents (Join-Path $base "assets\sounds")
-    Clear-DirContents (Join-Path $base "assets\images")
-    Write-Host "  - assets\sounds et assets\images vides"
-
-    foreach ($sub in @("logs", "temp")) {
-        $p = Join-Path $base $sub
-        if (Test-Path $p) {
-            Clear-DirContents $p
-            Write-Host "  - $sub vide"
-        }
+Get-ChildItem -LiteralPath $Dir -Filter "soundboard.db*" -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+foreach ($sub in @("assets\sounds", "assets\images", "backups", "logs", "temp")) {
+    $p = Join-Path $Dir $sub
+    if (Test-Path $p) {
+        Get-ChildItem -LiteralPath $p -Force | Where-Object { $_.Name -ne ".gitkeep" } |
+            Remove-Item -Recurse -Force
+        Write-Host "  - $sub vide"
     }
 }
-
-Write-Host ""
-Write-Host "Termine. Au prochain lancement, une base neuve sera creee (page Accueil vide)."
-Write-Host "Pour le livrable: .\scripts\prepare-release.ps1 puis distribuez dist\Streamdeck\ sans soundboard.db."
+Write-Host "Termine : au prochain lancement, un deck vierge est cree."

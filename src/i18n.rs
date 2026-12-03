@@ -181,3 +181,65 @@ pub fn root_page_name() -> &'static str {
 pub fn tr(en: &str, fr: &str) -> String {
     pick(en, fr).to_string()
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    /// Chaîne entre guillemets à partir de `s` (après le `"` ouvrant), échappements compris.
+    fn quoted(s: &str) -> Option<(String, usize)> {
+        let mut out = String::new();
+        let mut chars = s.char_indices();
+        while let Some((i, c)) = chars.next() {
+            match c {
+                '"' => return Some((out, i + 1)),
+                '\\' => match chars.next()?.1 {
+                    'n' => out.push('\n'),
+                    other => out.push(other),
+                },
+                _ => out.push(c),
+            }
+        }
+        None
+    }
+
+    /// Traductions du fichier .po : msgid → msgstr.
+    fn po_entries(po: &str) -> HashMap<String, String> {
+        let (mut map, mut id) = (HashMap::new(), None::<String>);
+        for line in po.lines() {
+            if let Some(rest) = line.strip_prefix("msgid \"") {
+                id = quoted(rest).map(|(s, _)| s);
+            } else if let (Some(rest), Some(k)) = (line.strip_prefix("msgstr \""), id.take()) {
+                map.insert(k, quoted(rest).map(|(s, _)| s).unwrap_or_default());
+            }
+        }
+        map
+    }
+
+    /// Toutes les chaînes `@tr("…")` de l'interface ont une traduction française.
+    #[test]
+    fn every_ui_string_is_translated_to_french() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let po = std::fs::read_to_string(root.join("lang/fr/LC_MESSAGES/streamdeck.po")).unwrap();
+        let fr = po_entries(&po);
+        let mut missing = Vec::new();
+        for entry in std::fs::read_dir(root.join("ui")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|e| e.to_str()) != Some("slint") {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path).unwrap();
+            let mut rest = src.as_str();
+            while let Some(i) = rest.find("@tr(\"") {
+                rest = &rest[i + 5..];
+                let (text, end) = quoted(rest).expect("@tr non fermé");
+                rest = &rest[end..];
+                if !fr.get(&text).is_some_and(|t| !t.is_empty()) {
+                    missing.push(format!("{}: {text}", path.file_name().unwrap().to_string_lossy()));
+                }
+            }
+        }
+        assert!(missing.is_empty(), "sans traduction française :\n{}", missing.join("\n"));
+    }
+}

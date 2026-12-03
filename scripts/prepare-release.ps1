@@ -90,5 +90,8 @@ if ($Iscc) {
     Write-Warning "Inno Setup 6 absent : pas d'installateur (winget install JRSoftware.InnoSetup)"
 }
 
+# Le dossier intermédiaire n'est plus utile : il ne reste que les deux fichiers à distribuer.
+Remove-Item -Recurse -Force $Stage
+
 Write-Host ""
 Write-Host "Termine. Fichiers dans $DistRoot"

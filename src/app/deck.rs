@@ -95,7 +95,7 @@ impl Application {
                     self.refresh_grid()?;
                 } else {
                     self.set_status(SharedString::from(
-                        "Dossier sans page — Édition : type Dossier, nom (ex. toto), puis Sauver",
+                        crate::i18n::tr("Folder without a page: in Edit mode, choose Folder, give it a name, then Save", "Dossier sans page : en mode Édition, choisissez Dossier, donnez un nom, puis Sauver"),
                     ));
                 }
             }
@@ -130,15 +130,15 @@ impl Application {
                     ) {
                         Ok(()) => {
                             let name = slot.label.as_deref().unwrap_or("Script");
-                            self.set_status(SharedString::from(format!("Lancé : {name}")));
+                            self.set_status(SharedString::from(crate::i18n::tr(&format!("Started: {name}"), &format!("Lancé : {name}"))));
                         }
                         Err(e) => {
-                            self.show_error(format!("Script : {e:#}"));
+                            self.show_error(crate::i18n::tr(&format!("Script: {e:#}"), &format!("Script : {e:#}")));
                         }
                     }
                 } else {
                     self.set_status(SharedString::from(
-                        "Aucun script — mode Édition → Script",
+                        crate::i18n::tr("No script: in Edit mode, choose Script", "Aucun script : en mode Édition, choisissez Script"),
                     ));
                 }
             }

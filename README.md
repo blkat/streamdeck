@@ -1,46 +1,54 @@
 # Streamdeck
 
-Mini Stream Deck logiciel — grille **5×3**, navigation par pages, UI sombre.
+« Stream Deck » logiciel pour Windows : une grille de touches qui jouent des sons, ouvrent
+des applis, lancent des scripts, pilotent OBS. Interface en anglais ou en français.
 
 Stack : Rust · Slint · SQLite · binaire `sd-rs`.
 
 ![Streamdeck](docs/screenshot.png)
 
-## Développement
-
-Prérequis : Rust, MSVC Build Tools (C++), ffmpeg dans `tools/ffmpeg/`.  
-→ [INSTALL.md](INSTALL.md)
-
-```powershell
-cd streamdeck
-cargo run
-```
-
-Release : `cargo build --release` → `target\release\sd-rs.exe`
-
 ## Fonctionnalités
 
-- Touches : son, dossier, script, alarme / minuteur
-- Bibliothèques sons & images, capture micro / sortie PC, clip fichier ou URL
-- Raccourcis clavier de grille
-- UI **English** by default — switch to Français in Settings → Application
+- Grille de taille libre, sous-menus, glisser-déposer des touches et des fichiers
+- Touches : Son, Dossier, Script, Alarme / minuteur, Application, OBS
+- Sons : volume, boucle, fondus, mode de répétition ; double sortie audio
+- Bibliothèques de sons et d'images ; enregistrement (micro ou son du PC), découpe,
+  import depuis une adresse web (yt-dlp)
+- Couleurs avec transparence, icônes SVG, images
+- Raccourcis clavier de grille et raccourcis globaux
+- Profils (touches et réglages propres à chaque profil)
+- Export / import du deck (`.sdeck`), copie de sécurité quotidienne
 
-Guide utilisateur : [GUIDE.md](GUIDE.md)
+Mode d'emploi : [GUIDE.md](GUIDE.md).
+
+## Développement
+
+Prérequis : Rust, MSVC Build Tools (C++), ffmpeg dans `tools/ffmpeg/` → [INSTALL.md](INSTALL.md)
+
+```powershell
+cargo run              # lance l'appli (données à la racine du projet)
+cargo test --release   # tests
+```
+
+| Dossier | Contenu |
+|---------|---------|
+| `src/` | Code Rust (`app/` : la fenêtre et ses actions) |
+| `ui/` | Interface Slint, icônes |
+| `migrations/` | Schéma de la base (intégré au programme) |
+| `lang/` | Traductions françaises (`.po`) |
+| `tools/` | ffmpeg et yt-dlp (non versionnés) |
+| `scripts/` | Préparation des versions à distribuer |
 
 ## ffmpeg et yt-dlp
 
-L’app cherche d’abord `tools/`, puis le PATH. Installation : [tools/README.md](tools/README.md).
+L'appli cherche d'abord `tools/`, puis le PATH. Installation : [tools/README.md](tools/README.md).
 
 | Outil | Rôle | Requis ? |
 |-------|------|----------|
-| **ffmpeg** (+ ffprobe) | Import / clip / capture : conversion audio et **normalisation LUFS** (cible des réglages, défaut −16). Analyse des formes d’onde. | Fortement recommandé |
-| **yt-dlp** | Téléchargement audio depuis une **URL** (YouTube, etc.), puis conversion via ffmpeg. | Optionnel (fonction URL) |
-
-Sans ffmpeg : l’app démarre, mais volumes non uniformisés et clip / URL limités.  
-Sans yt-dlp : la bibliothèque et la capture restent utilisables ; seul l’import par URL est indisponible.
+| **ffmpeg** (+ ffprobe) | Conversion audio, normalisation du volume, découpe, formes d'onde | Fortement recommandé |
+| **yt-dlp** | Son depuis une adresse web (YouTube…) | Optionnel |
 
 ## Distribution
 
-1. [tools/README.md](tools/README.md) — placer les binaires  
-2. [PACKAGING.md](PACKAGING.md) — `scripts\prepare-release.ps1`  
-3. [THIRD_PARTY.md](THIRD_PARTY.md) — licences
+Installateur `.exe` et version portable `.zip` : [PACKAGING.md](PACKAGING.md).
+Licences : [THIRD_PARTY.md](THIRD_PARTY.md).

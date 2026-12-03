@@ -111,7 +111,7 @@ impl Application {
                 let _ = self.play_sound(&sound, slot.slot_volume, &title);
             }
         }
-        self.set_status(SharedString::from(format!("Alarme {time}")));
+        self.set_status(SharedString::from(crate::i18n::tr(&format!("Alarm {time}"), &format!("Alarme {time}"))));
     }
 
     pub(super) fn dismiss_alarm_popup(&self) {
@@ -129,7 +129,7 @@ impl Application {
         let mode = self.ui.get_slot_editor_alarm_mode().to_string();
         let (alarm_time, alarm_minutes) = if is_timer_mode(&mode) {
             let Some(mins) = self.parse_editor_alarm_minutes() else {
-                self.set_status(SharedString::from("Durée invalide"));
+                self.set_status(SharedString::from(crate::i18n::tr("Invalid duration", "Durée invalide")));
                 return Ok(());
             };
             (None, Some(mins))
@@ -137,7 +137,7 @@ impl Application {
             let h = self.ui.get_slot_editor_alarm_hour_index();
             let m = self.ui.get_slot_editor_alarm_minute_index();
             let Some(hm) = alarm_time_from_indices(h, m) else {
-                self.set_status(SharedString::from("Heure invalide"));
+                self.set_status(SharedString::from(crate::i18n::tr("Invalid time", "Heure invalide")));
                 return Ok(());
             };
             (Some(hm), None)

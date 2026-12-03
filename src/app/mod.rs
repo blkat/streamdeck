@@ -388,7 +388,7 @@ impl Application {
                 }
                 other => {
                     let Some(app) = weak.upgrade() else { return };
-                    let result = other.unwrap_or_else(|_| Err(anyhow::anyhow!("tâche interrompue")));
+                    let result = other.unwrap_or_else(|_| Err(anyhow::anyhow!(crate::i18n::tr("task interrupted", "tâche interrompue"))));
                     done(&app, result);
                 }
             }

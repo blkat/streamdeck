@@ -56,7 +56,7 @@ pub fn analyze_clip_source(paths: &AppPaths, path: &Path) -> Result<ClipSourceIn
 
 fn analyze_clip_file(path: &Path, ffprobe: Option<&Path>) -> Result<ClipSourceInfo> {
     let file = File::open(path).with_context(|| format!("ouverture {}", path.display()))?;
-    let source = Decoder::new(BufReader::new(file)).context("décodage audio")?;
+    let source = Decoder::new(BufReader::new(file)).context(crate::i18n::tr("audio decoding", "décodage audio"))?;
     let mut duration_secs = source
         .total_duration()
         .map(|d| d.as_secs_f64())
@@ -100,7 +100,7 @@ fn analyze_clip_file(path: &Path, ffprobe: Option<&Path>) -> Result<ClipSourceIn
     }
 
     if duration_secs <= 0.0 {
-        bail!("Durée audio introuvable");
+        bail!(crate::i18n::tr("Audio duration not found", "Durée audio introuvable"));
     }
 
     let max_peak = peaks.iter().cloned().fold(0.01f32, f32::max);
@@ -129,12 +129,12 @@ pub fn probe_media_duration(ffprobe: &Path, source: &Path) -> Result<f64> {
     configure_subprocess(&mut cmd);
     let output = cmd.output().context("ffprobe")?;
     if !output.status.success() {
-        bail!("ffprobe échoué");
+        bail!(crate::i18n::tr("ffprobe failed", "ffprobe a échoué"));
     }
     let line = String::from_utf8_lossy(&output.stdout);
     line.trim()
         .parse::<f64>()
-        .context("durée ffprobe invalide")
+        .context(crate::i18n::tr("invalid ffprobe duration", "durée ffprobe invalide"))
 }
 
 fn probe_duration_fallback(path: &Path) -> Option<f64> {

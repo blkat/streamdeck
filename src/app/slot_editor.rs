@@ -73,7 +73,7 @@ impl Application {
                 let h = self.ui.get_slot_editor_alarm_hour_index();
                 let m = self.ui.get_slot_editor_alarm_minute_index();
                 let Some(at) = alarm_time_from_indices(h, m) else {
-                    self.set_status(SharedString::from("Heure invalide"));
+                    self.set_status(SharedString::from(crate::i18n::tr("Invalid time", "Heure invalide")));
                     return Ok(());
                 };
                 (Some(at), None, false, None)
@@ -107,7 +107,7 @@ impl Application {
         } else if is_image_appearance(&appearance) {
             let Some(name) = self.resolve_slot_image_filename(&existing) else {
                 self.set_status(SharedString::from(
-                    "Mode image : fichier, bibliotheque ou URL puis Sauver",
+                    crate::i18n::tr("Image mode: a file, the library or a web address, then Save", "Mode image : un fichier, la bibliothèque ou une adresse web, puis Sauver"),
                 ));
                 return Ok(());
             };
@@ -203,7 +203,7 @@ impl Application {
         } else if kind == SlotKind::Alarm {
             self.set_status(SharedString::from(alarm_status_msg));
         } else {
-            self.set_status(SharedString::from("Bouton enregistré"));
+            self.set_status(SharedString::from(crate::i18n::tr("Key saved", "Touche enregistrée")));
         }
         Ok(())
     }
@@ -516,7 +516,7 @@ impl Application {
         self.ui.set_slot_editor_appearance("image".into());
         self.sync_slot_editor_photo_preview();
         self.set_status(SharedString::from(
-            "Image importee — cliquez Sauver pour l appliquer sur la touche",
+            crate::i18n::tr("Image imported: click Save to put it on the key", "Image importée : cliquez Sauver pour la poser sur la touche"),
         ));
         Ok(())
     }
@@ -552,7 +552,7 @@ impl Application {
         *self.slot_editor_custom_image.borrow_mut() = None;
         self.ui.set_slot_editor_image_url("".into());
         self.sync_slot_editor_photo_preview();
-        self.set_status(SharedString::from("Image retirée (Sauver pour confirmer)"));
+        self.set_status(SharedString::from(crate::i18n::tr("Image removed (Save to confirm)", "Image retirée (Sauver pour confirmer)")));
     }
 
     pub(super) fn editor_sound_id(&self) -> Result<Option<i64>> {
@@ -562,7 +562,7 @@ impl Application {
     pub(super) fn preview_editor_sound(&self) -> Result<()> {
         let Some(sid) = self.editor_sound_id()? else {
             self.set_status(SharedString::from(
-                "Choisissez un son via Bibliothèque",
+                crate::i18n::tr("Choose a sound from the library", "Choisissez un son dans la bibliothèque"),
             ));
             return Ok(());
         };

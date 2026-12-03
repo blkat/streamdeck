@@ -263,7 +263,7 @@ fn slot_to_export(s: &Slot, index: &HashMap<i64, usize>) -> SlotExport {
 /// Retourne le nombre de fichiers absents du disque (ignorés).
 pub fn write_archive(deck: &Deck, sounds_dir: &Path, images_dir: &Path, dest: &Path) -> Result<usize> {
     let tmp = dest.with_extension("sdeck.part");
-    let file = fs::File::create(&tmp).with_context(|| format!("création de {}", tmp.display()))?;
+    let file = fs::File::create(&tmp).with_context(|| crate::i18n::tr(&format!("creating {}", tmp.display()), &format!("création de {}", tmp.display())))?;
     let mut zip = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
@@ -294,7 +294,7 @@ pub fn write_archive(deck: &Deck, sounds_dir: &Path, images_dir: &Path, dest: &P
         add(&mut zip, images_dir, "images", &f)?;
     }
     zip.finish()?;
-    fs::rename(&tmp, dest).with_context(|| format!("écriture de {}", dest.display()))?;
+    fs::rename(&tmp, dest).with_context(|| crate::i18n::tr(&format!("writing {}", dest.display()), &format!("écriture de {}", dest.display())))?;
     Ok(missing)
 }
 

@@ -275,7 +275,7 @@ fn open_output(name: &str) -> Result<(OutputStream, OutputStreamHandle, Option<S
                 Ok((s, h)) => return Ok((s, h, None)),
                 Err(e) => {
                     let (s, h) = OutputStream::try_default().context("open default audio output")?;
-                    return Ok((s, h, Some(format!("« {name} » : {e} — sortie par défaut utilisée"))));
+                    return Ok((s, h, Some(crate::i18n::tr(&format!("« {name} »: {e}, default output used"), &format!("« {name} » : {e}, sortie par défaut utilisée")))));
                 }
             },
             None => {
@@ -283,7 +283,7 @@ fn open_output(name: &str) -> Result<(OutputStream, OutputStreamHandle, Option<S
                 return Ok((
                     s,
                     h,
-                    Some(format!("« {name} » introuvable — sortie par défaut utilisée")),
+                    Some(crate::i18n::tr(&format!("« {name} » not found, default output used"), &format!("« {name} » introuvable, sortie par défaut utilisée"))),
                 ));
             }
         }
@@ -341,7 +341,7 @@ impl AudioEngine {
             .ok()
             .and_then(|mut it| it.find(|d| d.name().map(|n| n == name).unwrap_or(false)));
         let Some(device) = device else {
-            return Some(format!("« {name} » introuvable — deuxième sortie désactivée"));
+            return Some(crate::i18n::tr(&format!("« {name} » not found, second output turned off"), &format!("« {name} » introuvable, deuxième sortie désactivée")));
         };
         match OutputStream::try_from_device(&device) {
             Ok((stream, handle)) => {
@@ -352,7 +352,7 @@ impl AudioEngine {
                 });
                 None
             }
-            Err(e) => Some(format!("« {name} » : {e} — deuxième sortie désactivée")),
+            Err(e) => Some(crate::i18n::tr(&format!("« {name} »: {e}, second output turned off"), &format!("« {name} » : {e}, deuxième sortie désactivée"))),
         }
     }
 

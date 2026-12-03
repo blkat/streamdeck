@@ -92,7 +92,7 @@ impl SoundPipeline {
         if let Some(end) = end_sec {
             let dur = end - start_sec.unwrap_or(0.0).max(0.0);
             if dur <= 0.0 {
-                bail!("sélection vide (fin avant début)");
+                bail!(crate::i18n::tr("empty selection (end before start)", "sélection vide (fin avant début)"));
             }
             input_args.extend(["-t".into(), format!("{dur}")]);
         }
@@ -236,7 +236,7 @@ fn run_ffmpeg(ffmpeg: &Path, args: &[String]) -> Result<()> {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let tail: Vec<&str> = stderr.lines().filter(|l| !l.trim().is_empty()).collect();
         let tail = tail[tail.len().saturating_sub(3)..].join(" | ");
-        bail!("ffmpeg a échoué : {}", if tail.is_empty() { "erreur inconnue" } else { &tail });
+        bail!("{}", crate::i18n::tr(&format!("ffmpeg failed: {}", if tail.is_empty() { "unknown error" } else { &tail }), &format!("ffmpeg a échoué : {}", if tail.is_empty() { "erreur inconnue" } else { &tail })));
     }
     Ok(())
 }
@@ -426,7 +426,7 @@ fn probe_url_with_yt_dlp(base: &Path, yt_dlp: &Path, url: &str) -> Result<UrlPro
     }
     let text = String::from_utf8_lossy(&output.stdout);
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
-    let duration_line = lines.next().context("durée absente")?;
+    let duration_line = lines.next().context(crate::i18n::tr("duration missing", "durée absente"))?;
     let duration_secs: f64 = duration_line
         .parse()
         .with_context(|| format!("durée invalide : {duration_line}"))?;
@@ -452,10 +452,10 @@ fn probe_duration_ffprobe(ffprobe: &Path, url: &str) -> Result<f64> {
     configure_subprocess(&mut cmd);
     let output = cmd.output().context("ffprobe url")?;
     if !output.status.success() {
-        bail!("ffprobe échoué");
+        bail!(crate::i18n::tr("ffprobe failed", "ffprobe a échoué"));
     }
     let line = String::from_utf8_lossy(&output.stdout);
-    let duration: f64 = line.trim().parse().context("durée ffprobe invalide")?;
+    let duration: f64 = line.trim().parse().context(crate::i18n::tr("invalid ffprobe duration", "durée ffprobe invalide"))?;
     Ok(duration)
 }
 
@@ -514,7 +514,7 @@ pub fn download_url_audio_full(paths: &AppPaths, url: &str) -> Result<PathBuf> {
     configure_subprocess(&mut cmd);
     let status = cmd.status().context("ffmpeg url")?;
     if !status.success() || !out_wav.exists() {
-        bail!("Téléchargement URL échoué. Vérifiez l'URL et installez yt-dlp pour YouTube.");
+        bail!(crate::i18n::tr("Download failed. Check the address (yt-dlp is needed for YouTube).", "Téléchargement impossible. Vérifiez l'adresse (yt-dlp est nécessaire pour YouTube)."));
     }
     Ok(out_wav)
 }
@@ -597,7 +597,7 @@ pub fn extract_url_clip(
     configure_subprocess(&mut cmd);
     let status = cmd.status().context("ffmpeg url")?;
     if !status.success() {
-        bail!("Extraction URL échouée. Vérifiez l'URL et installez yt-dlp.");
+        bail!(crate::i18n::tr("Extraction failed. Check the address and that yt-dlp is installed.", "Extraction impossible. Vérifiez l'adresse et que yt-dlp est installé."));
     }
     Ok(temp_raw)
 }
@@ -659,7 +659,7 @@ pub fn update_yt_dlp(base: &Path) -> Result<String> {
     );
     if !out.status.success() {
         let detail: String = text.trim().chars().take(200).collect();
-        bail!("mise à jour de yt-dlp impossible : {detail}");
+        bail!(crate::i18n::tr(&format!("couldn't update yt-dlp: {detail}"), &format!("mise à jour de yt-dlp impossible : {detail}")));
     }
     let mut ver = Command::new(&yt_dlp);
     ver.arg("--version");

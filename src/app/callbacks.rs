@@ -66,13 +66,13 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_image_library_add_file(move || {
         if let Err(e) = a.image_library_add_file() {
-            a.show_error(format!("Image : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Image: {e:#}"), &format!("Image : {e:#}")));
         }
     });
     let a = app.clone();
     app.ui.on_image_library_add_url(move |url| {
         if let Err(e) = a.image_library_add_url(url.as_str()) {
-            a.show_error(format!("Image : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Image: {e:#}"), &format!("Image : {e:#}")));
         }
     });
     let a = app.clone();
@@ -154,7 +154,7 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_capture_record_toggle(move || {
         if let Err(e) = Application::capture_toggle(&a) {
-            a.show_error(format!("Micro : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Microphone: {e:#}"), &format!("Micro : {e:#}")));
         }
     });
     let a = app.clone();
@@ -162,7 +162,7 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_capture_save(move || {
         if let Err(e) = a.capture_save() {
-            a.show_error(format!("Sauvegarde : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Saving: {e:#}"), &format!("Enregistrement : {e:#}")));
         }
     });
     let a = app.clone();
@@ -197,13 +197,13 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_clip_preview_selection(move || {
         if let Err(e) = a.clip_preview_selection() {
-            a.show_error(format!("Clip : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Clip: {e:#}"), &format!("Extrait : {e:#}")));
         }
     });
     let a = app.clone();
     app.ui.on_clip_export(move || {
         if let Err(e) = a.clip_export() {
-            a.show_error(format!("Clip : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Clip: {e:#}"), &format!("Extrait : {e:#}")));
         }
     });
 
@@ -234,20 +234,20 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_url_preview_selection(move || {
         if let Err(e) = a.url_preview_selection() {
-            a.show_error(format!("URL : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("URL: {e:#}"), &format!("Adresse web : {e:#}")));
         }
     });
     let a = app.clone();
     app.ui.on_url_extract(move || {
         if let Err(e) = a.url_extract() {
-            a.show_error(format!("URL : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("URL: {e:#}"), &format!("Adresse web : {e:#}")));
         }
     });
 
     let a = app.clone();
     app.ui.on_library_add_file(move || {
         if let Err(e) = a.library_add_file() {
-            a.show_error(format!("Import impossible: {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Import failed: {e:#}"), &format!("Import impossible : {e:#}")));
         }
     });
     let a = app.clone();
@@ -313,7 +313,7 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_slot_browse_script(move || {
         if let Err(e) = a.browse_script_file() {
-            a.show_error(format!("Script : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Script: {e:#}"), &format!("Script : {e:#}")));
         }
     });
     let a = app.clone();
@@ -423,7 +423,7 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_slot_import_image_url(move |url| {
         if let Err(e) = a.import_slot_image_from_url_field(url.as_str()) {
-            a.show_error(format!("Image : {e:#}"));
+            a.show_error(crate::i18n::tr(&format!("Image: {e:#}"), &format!("Image : {e:#}")));
         }
     });
     let a = app.clone();

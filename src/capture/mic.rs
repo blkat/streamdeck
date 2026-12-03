@@ -22,10 +22,10 @@ impl MicSession {
         let device = if let Some(name) = device_name.map(str::trim).filter(|s| !s.is_empty()) {
             host.input_devices()?
                 .find(|d| d.name().map(|n| n == name).unwrap_or(false))
-                .with_context(|| format!("micro « {name} » introuvable (débranché ?)"))?
+                .with_context(|| crate::i18n::tr(&format!("microphone « {name} » not found (unplugged?)"), &format!("micro « {name} » introuvable (débranché ?)")))?
         } else {
             host.default_input_device()
-                .context("aucun micro détecté par Windows")?
+                .context(crate::i18n::tr("no microphone detected by Windows", "aucun micro détecté par Windows"))?
         };
         Self::start_on_device(device)
     }
@@ -50,10 +50,10 @@ impl MicSession {
             SampleFormat::U16 => build::<u16>(&device, &config, &samples, &meter, &active, &error, |s| (s as f32 - 32768.0) / 32768.0),
             SampleFormat::I32 => build::<i32>(&device, &config, &samples, &meter, &active, &error, |s| s as f32 / 2_147_483_648.0),
             SampleFormat::F64 => build::<f64>(&device, &config, &samples, &meter, &active, &error, |s| s as f32),
-            other => anyhow::bail!("format micro non géré : {other:?}"),
+            other => anyhow::bail!(crate::i18n::tr(&format!("unsupported microphone format: {other:?}"), &format!("format micro non géré : {other:?}"))),
         }
         .context("ouvrir le micro")?;
-        stream.play().context("démarrer la capture")?;
+        stream.play().context(crate::i18n::tr("starting the capture", "démarrer la capture"))?;
 
         Ok(Self {
             active,

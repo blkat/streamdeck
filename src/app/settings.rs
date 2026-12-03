@@ -287,7 +287,7 @@ impl Application {
         let warning = self
             .audio
             .lock()
-            .map_err(|_| anyhow::anyhow!("moteur audio verrouillé"))?
+            .map_err(|_| anyhow::anyhow!(crate::i18n::tr("audio engine locked", "moteur audio verrouillé")))?
             .set_output_device(&name)?;
         if let Some(w) = warning {
             self.show_error(crate::i18n::tr(

@@ -2,8 +2,7 @@ pub mod models;
 pub mod repo;
 
 use crate::paths::AppPaths;
-use anyhow::{Context, Result};
-use std::fs;
+use anyhow::Result;
 
 pub use models::*;
 pub use repo::DbRepository;
@@ -23,24 +22,14 @@ const MIGRATION_012: &str = include_str!("../../migrations/012_slot_repeat_mode.
 const MIGRATION_013: &str = include_str!("../../migrations/013_slot_playback_options.sql");
 const MIGRATION_014: &str = include_str!("../../migrations/014_slot_app_obs.sql");
 
-fn load_migration_001(paths: &AppPaths) -> Result<String> {
-    let migration_path = paths.base.join("migrations").join("001_init.sql");
-    if migration_path.exists() {
-        fs::read_to_string(&migration_path)
-            .with_context(|| format!("read migration {}", migration_path.display()))
-    } else {
-        Ok(MIGRATION_001.to_string())
-    }
-}
-
 pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
     let repo = DbRepository::open(&paths.db)?;
     repo.init_schema_migrations()?;
     repo.bootstrap_legacy_migrations()?;
 
     if !repo.is_migration_applied(1)? {
-        let sql = load_migration_001(paths)?;
-        repo.migrate(&sql)?;
+        let sql = MIGRATION_001;
+        repo.migrate(sql)?;
         repo.mark_migration_applied(1)?;
     }
 
@@ -141,6 +130,7 @@ pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
 mod tests {
     use super::*;
     use crate::paths::AppPaths;
+    use std::fs;
     use tempfile::tempdir;
 
     #[test]

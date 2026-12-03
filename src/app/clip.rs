@@ -197,7 +197,7 @@ impl Application {
     pub(super) fn clip_preview_selection(&self) -> Result<()> {
         let path = self.ui.get_clip_source_path();
         if path.is_empty() {
-            self.set_status(SharedString::from("Choisissez un fichier audio"));
+            self.set_status(SharedString::from(crate::i18n::tr("Choose an audio file", "Choisissez un fichier audio")));
             return Ok(());
         }
         let duration = self.ui.get_clip_duration_secs() as f64;
@@ -225,12 +225,12 @@ impl Application {
     pub(super) fn clip_export(&self) -> Result<()> {
         let path = self.ui.get_clip_source_path();
         if path.is_empty() {
-            self.set_status(SharedString::from("Choisissez un fichier audio"));
+            self.set_status(SharedString::from(crate::i18n::tr("Choose an audio file", "Choisissez un fichier audio")));
             return Ok(());
         }
         let mut title = self.ui.get_clip_title().to_string();
         if title.trim().is_empty() {
-            self.set_status(SharedString::from("Donnez un nom au son"));
+            self.set_status(SharedString::from(crate::i18n::tr("Give the sound a name", "Donnez un nom au son")));
             return Ok(());
         }
         title = title.trim().to_string();
@@ -240,7 +240,7 @@ impl Application {
             self.ui.get_clip_range_start(),
             self.ui.get_clip_range_end(),
         );
-        self.set_status(SharedString::from("Découpe en cours…"));
+        self.set_status(SharedString::from(crate::i18n::tr("Trimming…", "Découpe en cours…")));
         let (mut sound, _) = self.pipeline.import_file(
             PathBuf::from(path.as_str()).as_path(),
             &title,
@@ -251,7 +251,7 @@ impl Application {
         sound.id = self.repo.insert_sound(&sound)?;
         self.refresh_library()?;
         self.close_utility_modal(UtilityModal::ClipEditor);
-        self.set_status(SharedString::from(format!("Ajouté à la bibliothèque : {title}")));
+        self.set_status(SharedString::from(crate::i18n::tr(&format!("Added to the library: {title}"), &format!("Ajouté à la bibliothèque : {title}"))));
         Ok(())
     }
 
@@ -264,13 +264,13 @@ impl Application {
             .context("Chargez d'abord l'URL (bouton Charger)")?;
         let mut title = self.ui.get_url_title().to_string();
         if title.trim().is_empty() {
-            self.set_status(SharedString::from("Donnez un nom au son"));
+            self.set_status(SharedString::from(crate::i18n::tr("Give the sound a name", "Donnez un nom au son")));
             return Ok(());
         }
         title = title.trim().to_string();
         let duration = self.ui.get_url_duration_secs() as f64;
         if duration <= 0.0 {
-            self.set_status(SharedString::from("Chargez d'abord l'URL"));
+            self.set_status(SharedString::from(crate::i18n::tr("Load the address first", "Chargez d'abord l'adresse")));
             return Ok(());
         }
         let (start, end) = range_to_seconds(
@@ -278,7 +278,7 @@ impl Application {
             self.ui.get_url_range_start(),
             self.ui.get_url_range_end(),
         );
-        self.set_status(SharedString::from("Découpe et import en cours…"));
+        self.set_status(SharedString::from(crate::i18n::tr("Trimming and importing…", "Découpe et import en cours…")));
         let (mut sound, _) = self.pipeline.import_file(
             path.as_path(),
             &title,
@@ -291,7 +291,7 @@ impl Application {
         self.ui.set_url_duration_secs(0.0);
         self.refresh_library()?;
         self.close_utility_modal(UtilityModal::UrlClip);
-        self.set_status(SharedString::from(format!("Ajouté à la bibliothèque : {title}")));
+        self.set_status(SharedString::from(crate::i18n::tr(&format!("Added to the library: {title}"), &format!("Ajouté à la bibliothèque : {title}"))));
         Ok(())
     }
 }

@@ -75,7 +75,7 @@ pub fn run_slot_script(
 ) -> Result<()> {
     let trimmed = script_path_or_cmd.trim();
     if trimmed.is_empty() {
-        bail!("aucun script configuré");
+        bail!(crate::i18n::tr("no script set", "aucun script configuré"));
     }
 
     let path = Path::new(trimmed);
@@ -125,7 +125,7 @@ fn file_invocation(shell: ScriptShell, path: &Path, paths: &ShellPaths) -> Resul
                 (resolve_cmd(paths)?, vec!["/C".into(), path_str])
             } else {
                 bail!(
-                    "CMD : utilisez un fichier .bat/.cmd ou choisissez PowerShell / Python / Bash"
+                    "{}", crate::i18n::tr("CMD: use a .bat/.cmd file, or choose PowerShell / Python / Bash", "CMD : utilisez un fichier .bat/.cmd, ou choisissez PowerShell / Python / Bash")
                 );
             }
         }
@@ -175,7 +175,7 @@ fn spawn_process(program: &Path, args: &[String]) -> Result<()> {
     cmd.args(args);
     configure_subprocess(&mut cmd);
     cmd.spawn()
-        .with_context(|| format!("lancer {}", program.display()))?;
+        .with_context(|| crate::i18n::tr(&format!("starting {}", program.display()), &format!("lancement de {}", program.display())))?;
     Ok(())
 }
 
@@ -231,7 +231,7 @@ fn resolve_executable(custom: Option<&str>, defaults: &[&str], label: &str) -> R
         if p.is_file() {
             return Ok(p);
         }
-        bail!("{label} : chemin introuvable ({custom})");
+        bail!(crate::i18n::tr(&format!("{label}: path not found ({custom})"), &format!("{label} : chemin introuvable ({custom})")));
     }
 
     for candidate in defaults {
@@ -246,7 +246,7 @@ fn resolve_executable(custom: Option<&str>, defaults: &[&str], label: &str) -> R
     }
 
     bail!(
-        "{label} introuvable — renseignez le chemin dans Réglages ou installez-le sur le PATH"
+        "{}", crate::i18n::tr(&format!("{label} not found: set its path in Settings or install it on the PATH"), &format!("{label} introuvable : indiquez son chemin dans Réglages ou installez-le sur le PATH"))
     )
 }
 

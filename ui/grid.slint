@@ -103,6 +103,8 @@ export component SoundButton inherits Rectangle {
         source: root.kind-type == "folder" ? @image-url("icons/ui/folder.svg")
             : root.kind-type == "script" ? @image-url("icons/ui/terminal.svg")
             : root.kind-type == "alarm" ? @image-url("icons/ui/alarm.svg")
+            : root.kind-type == "app" ? @image-url("icons/ui/rocket.svg")
+            : root.kind-type == "obs" ? @image-url("icons/ui/broadcast.svg")
             : @image-url("icons/ui/music.svg");
         width: root.icon-size;
         height: root.icon-size;

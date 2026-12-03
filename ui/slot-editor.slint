@@ -59,6 +59,100 @@ component SoundPicker inherits VerticalLayout {
     }
 }
 
+export struct AppItem {
+    name: string,
+    target: string,
+}
+
+// Liste des applis installées (comme le menu Démarrer), avec recherche.
+component AppPicker inherits VerticalLayout {
+    in property <[AppItem]> items;
+    in property <string> selected-target;
+    in property <bool> loading;
+    in-out property <string> query;
+    callback search(string);
+    callback pick(string, string);
+    callback browse();
+
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: Theme.sp-2;
+        LineEdit {
+            horizontal-stretch: 1;
+            text <=> root.query;
+            placeholder-text: @tr("Search an app (Discord, Spotify…)");
+            edited(t) => { root.search(t); }
+        }
+        Button2 {
+            text: @tr("Browse…");
+            has-icon: true;
+            icon: @image-url("icons/ui/folder.svg");
+            clicked => { root.browse(); }
+        }
+    }
+    Rectangle {
+        height: 168px;
+        border-radius: Theme.radius;
+        background: Theme.surface-1;
+        border-width: 1px;
+        border-color: Theme.border;
+        if root.items.length == 0: Text {
+            text: root.loading ? @tr("Loading your apps…")
+                : root.query != "" ? @tr("No app matches « {} »", root.query)
+                : @tr("No app found.");
+            color: Theme.text-3;
+            font-size: Theme.font-sm;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        ListView {
+            for it in root.items: Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-sm;
+                background: it.target == root.selected-target ? Theme.accent.with-alpha(0.22)
+                    : ta.has-hover ? Theme.surface-2 : transparent;
+                ta := TouchArea {
+                    clicked => { root.pick(it.target, it.name); }
+                }
+                HorizontalLayout {
+                    padding-left: Theme.sp-3;
+                    padding-right: Theme.sp-3;
+                    Text {
+                        text: it.name;
+                        color: Theme.text;
+                        font-size: Theme.font-sm;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Choix d'un nom OBS : liste si OBS a répondu, sinon saisie libre.
+component ObsNameField inherits HorizontalLayout {
+    in property <[string]> options;
+    in-out property <string> value;
+    in property <string> placeholder;
+    callback chosen(string);
+    if root.options.length > 0: ComboBox {
+        horizontal-stretch: 1;
+        model: root.options;
+        current-value: root.value;
+        selected(v) => {
+            root.value = v;
+            root.chosen(v);
+        }
+    }
+    if root.options.length == 0: LineEdit {
+        horizontal-stretch: 1;
+        text <=> root.value;
+        placeholder-text: root.placeholder;
+        edited(t) => { root.chosen(t); }
+    }
+}
+
 // Éditeur de touche : aperçu + type à gauche, réglages à droite, raccourci dans « Avancé ».
 export component SlotEditor inherits Rectangle {
     // Contenu de la touche
@@ -95,6 +189,30 @@ export component SlotEditor inherits Rectangle {
     // Sons
     in property <[LibraryItem]> sounds;
     in-out property <string> sound-query;
+    // Application
+    in property <string> app-target;
+    in property <string> app-name;
+    in-out property <string> app-custom;
+    in-out property <bool> app-focus: true;
+    in property <[AppItem]> apps;
+    in property <bool> apps-loading;
+    in-out property <string> app-query;
+    callback app-search(string);
+    callback app-pick(string, string);
+    callback app-browse();
+    callback app-custom-entered(string);
+    // OBS
+    in-out property <string> obs-action: "scene";
+    in-out property <string> obs-target;
+    in-out property <string> obs-source;
+    in property <[string]> obs-scenes;
+    in property <[string]> obs-inputs;
+    in property <[string]> obs-sources;
+    in property <string> obs-status;
+    in property <bool> obs-ok;
+    in property <bool> obs-loading;
+    callback obs-refresh();
+    callback obs-scene-chosen(string);
 
     private property <bool> advanced-open: false;
 
@@ -185,6 +303,18 @@ export component SlotEditor inherits Rectangle {
                     selected: root.kind == "alarm";
                     clicked => { root.set-kind("alarm"); }
                 }
+                NavItem {
+                    text: @tr("Application");
+                    icon: @image-url("icons/ui/rocket.svg");
+                    selected: root.kind == "app";
+                    clicked => { root.set-kind("app"); }
+                }
+                NavItem {
+                    text: "OBS";
+                    icon: @image-url("icons/ui/broadcast.svg");
+                    selected: root.kind == "obs";
+                    clicked => { root.set-kind("obs"); }
+                }
                 Rectangle { vertical-stretch: 1; }
             }
             Rectangle {
@@ -255,6 +385,131 @@ export component SlotEditor inherits Rectangle {
                         color: Theme.text-3;
                         font-size: Theme.font-xs;
                         wrap: word-wrap;
+                    }
+
+                    // ===== Application =====
+                    if root.kind == "app": VerticalLayout {
+                        spacing: 6px;
+                        FieldLabel {
+                            text: root.app-target == "" ? @tr("Application — pick one in the list") : @tr("Opens: {}", root.app-name);
+                        }
+                        AppPicker {
+                            items: root.apps;
+                            loading: root.apps-loading;
+                            selected-target: root.app-target;
+                            query <=> root.app-query;
+                            search(t) => { root.app-search(t); }
+                            pick(t, n) => { root.app-pick(t, n); }
+                            browse => { root.app-browse(); }
+                        }
+                        FieldLabel { text: @tr("Or a website, a file or a folder"); }
+                        LineEdit {
+                            text <=> root.app-custom;
+                            placeholder-text: @tr("https://… or C:\\…");
+                            edited(t) => { root.app-custom-entered(t); }
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            VerticalLayout {
+                                alignment: center;
+                                Switch { checked <=> root.app-focus; }
+                            }
+                            Text {
+                                text: @tr("If it's already open, bring its window to the front instead of opening another one");
+                                color: Theme.text-2;
+                                font-size: Theme.font-sm;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                        Text {
+                            text: @tr("Tip: in edit mode, you can also drag a shortcut from the desktop or the Start menu onto a key.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // ===== OBS =====
+                    if root.kind == "obs": VerticalLayout {
+                        spacing: 6px;
+                        Rectangle {
+                            border-radius: Theme.radius-sm;
+                            background: root.obs-ok ? Theme.success.with-alpha(0.12) : Theme.surface-1;
+                            HorizontalLayout {
+                                padding: Theme.sp-2;
+                                padding-left: Theme.sp-3;
+                                spacing: Theme.sp-2;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: root.obs-loading ? @tr("Connecting to OBS…") : root.obs-status;
+                                    color: root.obs-ok ? Theme.text : Theme.text-2;
+                                    font-size: Theme.font-xs;
+                                    wrap: word-wrap;
+                                    vertical-alignment: center;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        icon: @image-url("icons/ui/refresh.svg");
+                                        clicked => { root.obs-refresh(); }
+                                    }
+                                }
+                            }
+                        }
+                        FieldLabel { text: @tr("Action"); }
+                        ComboBox {
+                            model: [
+                                @tr("Switch to a scene"),
+                                @tr("Mute / unmute an audio input"),
+                                @tr("Show / hide a source"),
+                                @tr("Start / stop the live stream"),
+                                @tr("Start / stop recording"),
+                                @tr("Pause / resume recording"),
+                                @tr("Virtual camera on / off"),
+                                @tr("Save the replay buffer"),
+                            ];
+                            current-index: root.obs-action == "mute" ? 1 : root.obs-action == "source" ? 2
+                                : root.obs-action == "stream" ? 3 : root.obs-action == "record" ? 4
+                                : root.obs-action == "record_pause" ? 5 : root.obs-action == "virtualcam" ? 6
+                                : root.obs-action == "replay_save" ? 7 : 0;
+                            selected(_) => {
+                                root.obs-action = self.current-index == 1 ? "mute" : self.current-index == 2 ? "source"
+                                    : self.current-index == 3 ? "stream" : self.current-index == 4 ? "record"
+                                    : self.current-index == 5 ? "record_pause" : self.current-index == 6 ? "virtualcam"
+                                    : self.current-index == 7 ? "replay_save" : "scene";
+                            }
+                        }
+                        if root.obs-action == "scene" || root.obs-action == "source": FieldLabel { text: @tr("Scene"); }
+                        if root.obs-action == "scene" || root.obs-action == "source": ObsNameField {
+                            options: root.obs-scenes;
+                            value <=> root.obs-target;
+                            placeholder: @tr("Scene name, exactly as in OBS");
+                            chosen(v) => { root.obs-scene-chosen(v); }
+                        }
+                        if root.obs-action == "source": FieldLabel { text: @tr("Source"); }
+                        if root.obs-action == "source": ObsNameField {
+                            options: root.obs-sources;
+                            value <=> root.obs-source;
+                            placeholder: @tr("Source name, exactly as in OBS");
+                        }
+                        if root.obs-action == "mute": FieldLabel { text: @tr("Audio input"); }
+                        if root.obs-action == "mute": ObsNameField {
+                            options: root.obs-inputs;
+                            value <=> root.obs-target;
+                            placeholder: @tr("Input name (Mic/Aux…), exactly as in OBS");
+                        }
+                        Text {
+                            text: root.obs-action == "scene" ? @tr("OBS switches to this scene.")
+                                : root.obs-action == "mute" ? @tr("Each press mutes or unmutes this input.")
+                                : root.obs-action == "source" ? @tr("Each press shows or hides this source in the scene.")
+                                : root.obs-action == "replay_save" ? @tr("Saves the last seconds (the replay buffer must be started in OBS).")
+                                : @tr("Each press starts or stops it.");
+                            color: Theme.text-3;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
                     }
 
                     // ===== Son =====

@@ -3,6 +3,7 @@ mod grid_shortcuts;
 mod file_drop;
 mod profiles;
 mod deck_backup;
+mod actions;
 
 use crate::clip_preview::{
     analyze_clip_source, format_clip_time, range_to_seconds, ClipSourceInfo,
@@ -93,6 +94,12 @@ pub struct Application {
     drop_state: RefCell<file_drop::DropState>,
     /// Fichier .sdeck lu, en attente du choix « ajouter » / « remplacer ».
     pending_import: RefCell<Option<deck_backup::PendingImport>>,
+    /// Applis du menu Démarrer (chargées à la première touche Application).
+    installed_apps: RefCell<Vec<crate::apps::InstalledApp>>,
+    /// Scènes / entrées d'OBS lues au dernier test de connexion.
+    obs_catalog: RefCell<Option<crate::obs::ObsCatalog>>,
+    /// Référence vers soi (pour lancer du travail en arrière-plan depuis une méthode `&self`).
+    this: RefCell<std::rc::Weak<Application>>,
     /// Taille fenêtre avant ouverture d’un modal (réglages, éditeur de touche, etc.).
     window_size_before_overlay: RefCell<Option<(u32, u32)>>,
     alarm_tracker: RefCell<AlarmFireTracker>,
@@ -187,6 +194,9 @@ pub fn run() -> Result<()> {
         hotkey_poll: RefCell::new(None),
         drop_state: RefCell::new(file_drop::DropState::default()),
         pending_import: RefCell::new(None),
+        installed_apps: RefCell::new(Vec::new()),
+        obs_catalog: RefCell::new(None),
+        this: RefCell::new(std::rc::Weak::new()),
         window_size_before_overlay: RefCell::new(None),
         alarm_tracker: RefCell::new(AlarmFireTracker::new()),
         alarm_poll: RefCell::new(None),
@@ -203,6 +213,7 @@ pub fn run() -> Result<()> {
         modifiers_down: RefCell::new(winit::keyboard::ModifiersState::empty()),
     });
 
+    *app.this.borrow_mut() = Rc::downgrade(&app);
     app.load_grid_layout();
     app.refresh_profiles_ui();
     app.load_grid_shortcuts_setting();
@@ -569,6 +580,37 @@ fn wire_callbacks(app: Rc<Application>) {
         let _ = a.sync_slot_editor_sound(sid);
     });
     let a = app.clone();
+    app.ui.on_slot_set_kind_app(move || {
+        a.ui.set_slot_editor_kind("app".into());
+        a.ui.set_slot_editor_color(NEUTRAL_SLOT_COLOR.into());
+        a.sync_slot_editor_color_preview();
+        a.load_installed_apps();
+    });
+    let a = app.clone();
+    app.ui.on_slot_set_kind_obs(move || {
+        a.ui.set_slot_editor_kind("obs".into());
+        a.ui.set_slot_editor_color(default_color_for_kind(SlotKind::Obs).into());
+        a.sync_slot_editor_color_preview();
+        a.obs_refresh();
+    });
+    let a = app.clone();
+    app.ui.on_app_search(move |q| a.filter_apps(&q));
+    let a = app.clone();
+    app.ui.on_app_pick(move |t, n| a.app_pick(&t, &n));
+    let a = app.clone();
+    app.ui.on_app_browse(move || a.app_browse());
+    let a = app.clone();
+    app.ui.on_app_custom_entered(move |t| a.app_custom_entered(&t));
+    let a = app.clone();
+    app.ui.on_obs_refresh(move || a.obs_refresh());
+    let a = app.clone();
+    app.ui.on_obs_scene_chosen(move |s| a.obs_scene_chosen(&s));
+    let a = app.clone();
+    app.ui.on_settings_obs_test(move || {
+        a.report(a.save_obs_settings());
+        a.obs_refresh();
+    });
+    let a = app.clone();
     app.ui.on_slot_set_alarm_mode_clock(move || {
         a.ui.set_slot_editor_alarm_mode("clock".into());
     });
@@ -804,6 +846,11 @@ impl Application {
             parts.push(slugify_page_name(&page.name));
         }
         Ok(format!("/{}", parts.join("/")))
+    }
+
+    /// L'application en `Rc` (pour le travail en arrière-plan depuis une méthode `&self`).
+    fn rc(&self) -> Option<Rc<Self>> {
+        self.this.borrow().upgrade()
     }
 
     fn refresh_grid(&self) -> Result<()> {
@@ -1152,6 +1199,16 @@ impl Application {
                     ));
                 }
             }
+            SlotKind::App => {
+                if let Some(app) = self.rc() {
+                    app.run_app_slot(slot);
+                }
+            }
+            SlotKind::Obs => {
+                if let Some(app) = self.rc() {
+                    app.run_obs_slot(slot);
+                }
+            }
             SlotKind::Empty => {}
         }
         Ok(())
@@ -1337,6 +1394,7 @@ impl Application {
         self.repo.set_setting("ui_language", lang.as_setting())?;
         self.apply_always_on_top(always_on_top);
         self.save_shell_path_settings()?;
+        self.save_obs_settings()?;
 
         let pol = crate::db::AudioPolicy::from_setting(&policy);
         self.audio.lock().unwrap().set_policy(pol, max_ch);
@@ -1607,6 +1665,21 @@ impl Application {
             loop_playback: kind == SlotKind::Sound && self.ui.get_slot_editor_loop(),
             fade_in_ms: if kind == SlotKind::Sound { self.ui.get_slot_editor_fade_in() } else { 0 },
             fade_out_ms: if kind == SlotKind::Sound { self.ui.get_slot_editor_fade_out() } else { 0 },
+            app_target: if kind == SlotKind::App {
+                let custom = self.ui.get_slot_editor_app_custom().trim().to_string();
+                let picked = self.ui.get_slot_editor_app_target().trim().to_string();
+                Some(if custom.is_empty() { picked } else { custom }).filter(|t| !t.is_empty())
+            } else {
+                None
+            },
+            app_focus: kind != SlotKind::App || self.ui.get_slot_editor_app_focus(),
+            obs_action: (kind == SlotKind::Obs).then(|| self.ui.get_slot_editor_obs_action().to_string()),
+            obs_target: (kind == SlotKind::Obs)
+                .then(|| self.ui.get_slot_editor_obs_target().trim().to_string())
+                .filter(|t| !t.is_empty()),
+            obs_source: (kind == SlotKind::Obs && self.ui.get_slot_editor_obs_action() == "source")
+                .then(|| self.ui.get_slot_editor_obs_source().trim().to_string())
+                .filter(|t| !t.is_empty()),
         };
         self.repo.upsert_slot(&slot)?;
         self.close_slot_editor();
@@ -2500,6 +2573,25 @@ impl Application {
         self.ui.set_slot_editor_loop(slot.map(|s| s.loop_playback).unwrap_or(false));
         self.ui.set_slot_editor_fade_in(slot.map(|s| s.fade_in_ms).unwrap_or(0));
         self.ui.set_slot_editor_fade_out(slot.map(|s| s.fade_out_ms).unwrap_or(0));
+        // Application
+        let target = slot.and_then(|s| s.app_target.clone()).unwrap_or_default();
+        let app_name = if target.is_empty() { String::new() } else { slot.and_then(|s| s.label.clone()).unwrap_or_else(|| crate::apps::display_name(&target)) };
+        self.ui.set_slot_editor_app_custom(if target.starts_with(crate::apps::APPS_FOLDER_PREFIX) { String::new() } else { target.clone() }.into());
+        self.ui.set_slot_editor_app_target(target.into());
+        self.ui.set_slot_editor_app_name(app_name.clone().into());
+        self.ui.set_slot_editor_app_name_before(app_name.into());
+        self.ui.set_slot_editor_app_focus(slot.map(|s| s.app_focus).unwrap_or(true));
+        // OBS
+        self.ui.set_slot_editor_obs_action(slot.and_then(|s| s.obs_action.clone()).unwrap_or_else(|| "scene".into()).into());
+        self.ui.set_slot_editor_obs_target(slot.and_then(|s| s.obs_target.clone()).unwrap_or_default().into());
+        self.ui.set_slot_editor_obs_source(slot.and_then(|s| s.obs_source.clone()).unwrap_or_default().into());
+        if let (Some(s), Some(app)) = (slot, self.rc()) {
+            match s.kind {
+                SlotKind::App => app.load_installed_apps(),
+                SlotKind::Obs => app.obs_refresh(),
+                _ => {}
+            }
+        }
         if let Some(s) = slot {
             if s.kind == SlotKind::Alarm {
                 let mode = if is_timer_mode(&s.alarm_mode) {
@@ -2600,7 +2692,7 @@ impl Application {
             .iter()
             .map(|id| crate::IconItem {
                 id: (*id).into(),
-                icon: load_icon(&self.paths.base, id).unwrap_or_default(),
+                icon: load_icon(&self.paths.data, id).unwrap_or_default(),
             })
             .collect();
         self.ui.set_icon_catalog(ModelRc::new(VecModel::from(icons)));
@@ -2619,7 +2711,7 @@ impl Application {
         let img = if id.trim().is_empty() {
             slint::Image::default()
         } else {
-            load_icon(&self.paths.base, &id).unwrap_or_default()
+            load_icon(&self.paths.data, &id).unwrap_or_default()
         };
         self.ui.set_slot_editor_icon_preview(img);
     }
@@ -2877,6 +2969,7 @@ impl Application {
         self.load_grid_shortcuts_setting();
         self.load_shell_path_settings_ui();
         self.refresh_backup_ui();
+        self.load_obs_settings_ui();
         let lang = self
             .repo
             .get_setting("ui_language")
@@ -3304,6 +3397,11 @@ impl Application {
             loop_playback: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            app_target: None,
+            app_focus: true,
+            obs_action: None,
+            obs_target: None,
+            obs_source: None,
         };
         self.trigger_alarm(&slot);
         Ok(())

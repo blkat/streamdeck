@@ -60,6 +60,8 @@ pub fn default_kind_label(kind: &str) -> String {
         "sound" => pick("Sound", "Son").into(),
         "script" => pick("Script", "Script").into(),
         "alarm" => pick("Alarm", "Alarme").into(),
+        "app" => pick("App", "Appli").into(),
+        "obs" => "OBS".into(),
         _ => String::new(),
     }
 }

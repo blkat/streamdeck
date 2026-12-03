@@ -60,7 +60,12 @@ pub fn is_catalog_icon_id(id: &str) -> bool {
     canonical_icon_id(id).is_some()
 }
 
-pub fn load_icon(_base: &Path, icon_id: &str) -> Option<Image> {
+/// Icône d'une touche : du catalogue intégré, ou fichier du dossier images
+/// (icône d'application extraite). `data` = dossier des données.
+pub fn load_icon(data: &Path, icon_id: &str) -> Option<Image> {
+    if crate::slot_image::is_image_file_name(icon_id) {
+        return crate::slot_image::load_slot_photo_at_base(data, icon_id);
+    }
     let id = canonical_icon_id(icon_id)?;
     let file = EmbeddedKeyIcons::get(&format!("{id}.svg"))?;
     Image::load_from_svg_data(file.data.as_ref()).ok()

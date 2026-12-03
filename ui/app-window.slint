@@ -5,7 +5,7 @@ import { SettingsPanel } from "settings-panel.slint";
 import { ProfileMenu, ProfileItem } from "profiles.slint";
 import { LibraryPanel, LibraryItem } from "library-panel.slint";
 import { CapturePanel } from "capture-panel.slint";
-import { SlotEditor } from "slot-editor.slint";
+import { SlotEditor, AppItem } from "slot-editor.slint";
 import { ColorPicker, IconPicker, IconItem, Swatch } from "pickers.slint";
 import { LibraryRow } from "library-row.slint";
 import { ImageLibraryRow } from "image-library-row.slint";
@@ -84,6 +84,29 @@ export component AppWindow inherits Window {
     in-out property <bool> slot-editor-loop: false;
     in-out property <int> slot-editor-fade-in: 0;
     in-out property <int> slot-editor-fade-out: 0;
+    // Touche Application
+    in-out property <string> slot-editor-app-target: "";
+    in-out property <string> slot-editor-app-name: "";
+    // Nom proposé à la dernière sélection (remplacé si l'utilisateur n'a pas renommé la touche).
+    in-out property <string> slot-editor-app-name-before: "";
+    in-out property <string> slot-editor-app-custom: "";
+    in-out property <bool> slot-editor-app-focus: true;
+    in-out property <[AppItem]> app-items;
+    in-out property <bool> apps-loading: false;
+    in-out property <string> app-query: "";
+    // Touche OBS (+ réglages de connexion)
+    in-out property <string> slot-editor-obs-action: "scene";
+    in-out property <string> slot-editor-obs-target: "";
+    in-out property <string> slot-editor-obs-source: "";
+    in-out property <[string]> obs-scenes;
+    in-out property <[string]> obs-inputs;
+    in-out property <[string]> obs-sources;
+    in-out property <string> obs-status: "";
+    in-out property <bool> obs-ok: false;
+    in-out property <bool> obs-loading: false;
+    in-out property <string> settings-obs-host: "localhost";
+    in-out property <string> settings-obs-port: "4455";
+    in-out property <string> settings-obs-password: "";
 
     in-out property <string> capture-state: "idle";
     in-out property <string> capture-timer: "00:00";
@@ -260,6 +283,15 @@ export component AppWindow inherits Window {
     callback slot-set-script-shell(string);
     callback slot-browse-script();
     callback slot-set-kind-alarm();
+    callback slot-set-kind-app();
+    callback slot-set-kind-obs();
+    callback app-search(string);
+    callback app-pick(string, string);
+    callback app-browse();
+    callback app-custom-entered(string);
+    callback obs-refresh();
+    callback obs-scene-chosen(string);
+    callback settings-obs-test();
     callback slot-test-alarm();
     callback alarm-popup-dismiss();
     callback slot-pick-icon(string);
@@ -397,6 +429,8 @@ export component AppWindow inherits Window {
             else if (k == "folder") { root.slot-set-kind-folder(); }
             else if (k == "script") { root.slot-set-kind-script(); }
             else if (k == "alarm") { root.slot-set-kind-alarm(); }
+            else if (k == "app") { root.slot-set-kind-app(); }
+            else if (k == "obs") { root.slot-set-kind-obs(); }
             else { root.slot-set-kind-empty(); }
         }
         set-appearance(a) => {
@@ -420,6 +454,28 @@ export component AppWindow inherits Window {
         sound-pick(id) => { root.slot-sound-pick(id); }
         sound-play(id) => { root.library-play(id); }
         sound-import => { root.library-add-file(); }
+        app-target: root.slot-editor-app-target;
+        app-name: root.slot-editor-app-name;
+        app-custom <=> root.slot-editor-app-custom;
+        app-focus <=> root.slot-editor-app-focus;
+        apps: root.app-items;
+        apps-loading: root.apps-loading;
+        app-query <=> root.app-query;
+        app-search(t) => { root.app-search(t); }
+        app-pick(t, n) => { root.app-pick(t, n); }
+        app-browse => { root.app-browse(); }
+        app-custom-entered(t) => { root.app-custom-entered(t); }
+        obs-action <=> root.slot-editor-obs-action;
+        obs-target <=> root.slot-editor-obs-target;
+        obs-source <=> root.slot-editor-obs-source;
+        obs-scenes: root.obs-scenes;
+        obs-inputs: root.obs-inputs;
+        obs-sources: root.obs-sources;
+        obs-status: root.obs-status;
+        obs-ok: root.obs-ok;
+        obs-loading: root.obs-loading;
+        obs-refresh => { root.obs-refresh(); }
+        obs-scene-chosen(s) => { root.obs-scene-chosen(s); }
     }
 
     // Au-dessus de l'editeur de touche quand les deux sont ouverts
@@ -593,6 +649,13 @@ export component AppWindow inherits Window {
         import-replace => { root.backup-import-replace(); }
         import-cancel => { root.backup-import-cancel(); }
         open-data-dir => { root.backup-open-data-dir(); }
+        obs-host <=> root.settings-obs-host;
+        obs-port <=> root.settings-obs-port;
+        obs-password <=> root.settings-obs-password;
+        obs-status: root.obs-status;
+        obs-ok: root.obs-ok;
+        obs-loading: root.obs-loading;
+        obs-test => { root.settings-obs-test(); }
         changed => { root.settings-changed(); }
         close => { root.close-settings(); }
         drag => { root.window-drag(); }

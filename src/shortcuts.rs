@@ -291,6 +291,11 @@ mod tests {
             loop_playback: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            app_target: None,
+            app_focus: true,
+            obs_action: None,
+            obs_target: None,
+            obs_source: None,
         }
     }
 

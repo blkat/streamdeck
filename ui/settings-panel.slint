@@ -36,6 +36,14 @@ export component SettingsPanel inherits Rectangle {
     callback import-replace();
     callback import-cancel();
     callback open-data-dir();
+    // OBS
+    in-out property <string> obs-host: "localhost";
+    in-out property <string> obs-port: "4455";
+    in-out property <string> obs-password;
+    in property <string> obs-status;
+    in property <bool> obs-ok;
+    in property <bool> obs-loading;
+    callback obs-test();
     in-out property <int> profile-confirm-delete: -1;
     callback profile-use(int);
     callback profile-rename(int, string);
@@ -147,6 +155,12 @@ export component SettingsPanel inherits Rectangle {
                     clicked => { root.section = "window"; }
                 }
                 NavItem {
+                    text: "OBS";
+                    icon: @image-url("icons/ui/broadcast.svg");
+                    selected: root.section == "obs";
+                    clicked => { root.section = "obs"; }
+                }
+                NavItem {
                     text: @tr("Advanced");
                     icon: @image-url("icons/ui/adjustments.svg");
                     selected: root.section == "advanced";
@@ -193,6 +207,7 @@ export component SettingsPanel inherits Rectangle {
                             : root.section == "grid" ? @tr("Grid")
                             : root.section == "shortcuts" ? @tr("Shortcuts")
                             : root.section == "window" ? @tr("Window")
+                            : root.section == "obs" ? "OBS"
                             : @tr("Advanced");
                         color: Theme.text;
                         font-size: Theme.font-lg;
@@ -636,6 +651,53 @@ export component SettingsPanel inherits Rectangle {
                                     root.language = i == 1 ? "fr" : "en";
                                     root.changed();
                                 }
+                            }
+                        }
+                    }
+
+                    // ===== OBS =====
+                    if root.section == "obs": VerticalLayout {
+                        Text {
+                            text: @tr("OBS keys switch scenes, mute the mic, show or hide a source, start the live stream or the recording. In OBS (version 28 or newer): Tools → WebSocket Server Settings → tick « Enable WebSocket server », then copy the port and the password here.");
+                            color: Theme.text-2;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        SettingRow {
+                            label: @tr("Address");
+                            hint: @tr("« localhost » when OBS runs on this PC.");
+                            LineEdit {
+                                width: 190px;
+                                text <=> root.obs-host;
+                                edited => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Port");
+                            LineEdit {
+                                width: 90px;
+                                text <=> root.obs-port;
+                                edited => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Password");
+                            hint: @tr("Leave empty if authentication is off in OBS.");
+                            LineEdit {
+                                width: 190px;
+                                input-type: password;
+                                text <=> root.obs-password;
+                                edited => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            label: root.obs-loading ? @tr("Connecting to OBS…") : root.obs-status == "" ? @tr("Connection") : root.obs-status;
+                            last: true;
+                            Button2 {
+                                text: @tr("Test the connection");
+                                has-icon: true;
+                                icon: root.obs-ok ? @image-url("icons/ui/check.svg") : @image-url("icons/ui/refresh.svg");
+                                clicked => { if (!root.obs-loading) { root.obs-test(); } }
                             }
                         }
                     }

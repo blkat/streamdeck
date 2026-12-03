@@ -16,6 +16,8 @@ pub mod alarm;
 pub mod shortcuts;
 pub mod global_hotkeys;
 pub mod backup;
+pub mod apps;
+pub mod obs;
 
 slint::include_modules!();
 

@@ -468,10 +468,15 @@ impl DbRepository {
             loop_playback: r.get::<_, i32>(20).unwrap_or(0) != 0,
             fade_in_ms: r.get(21).unwrap_or(0),
             fade_out_ms: r.get(22).unwrap_or(0),
+            app_target: r.get(23).ok().flatten(),
+            app_focus: r.get::<_, i32>(24).unwrap_or(1) != 0,
+            obs_action: r.get(25).ok().flatten(),
+            obs_target: r.get(26).ok().flatten(),
+            obs_source: r.get(27).ok().flatten(),
         })
     }
 
-    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms";
+    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source";
 
     pub fn list_slots(&self, page_id: i64) -> Result<Vec<Slot>> {
         let mut stmt = self.conn.prepare(&format!(
@@ -500,8 +505,8 @@ impl DbRepository {
 
     pub fn upsert_slot(&self, slot: &Slot) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)
+            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28)
              ON CONFLICT(page_id, row, col) DO UPDATE SET
                kind=excluded.kind, label=excluded.label, image_path=excluded.image_path,
                sound_id=excluded.sound_id, child_page_id=excluded.child_page_id,
@@ -518,7 +523,10 @@ impl DbRepository {
                repeat_mode=excluded.repeat_mode,
                loop_playback=excluded.loop_playback,
                fade_in_ms=excluded.fade_in_ms,
-               fade_out_ms=excluded.fade_out_ms",
+               fade_out_ms=excluded.fade_out_ms,
+               app_target=excluded.app_target, app_focus=excluded.app_focus,
+               obs_action=excluded.obs_action, obs_target=excluded.obs_target,
+               obs_source=excluded.obs_source",
             params![
                 slot.page_id,
                 slot.row,
@@ -543,6 +551,11 @@ impl DbRepository {
                 if slot.loop_playback { 1 } else { 0 },
                 slot.fade_in_ms,
                 slot.fade_out_ms,
+                slot.app_target,
+                if slot.app_focus { 1 } else { 0 },
+                slot.obs_action,
+                slot.obs_target,
+                slot.obs_source,
             ],
         )?;
         Ok(())
@@ -674,7 +687,7 @@ impl DbRepository {
         Ok(self
             .conn
             .query_row(
-                "SELECT COUNT(*) FROM slots WHERE slot_appearance = 'image' AND image_path = ?1",
+                "SELECT COUNT(*) FROM slots WHERE image_path = ?1",
                 params![filename],
                 |r| r.get(0),
             )?)

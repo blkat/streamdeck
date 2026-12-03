@@ -31,6 +31,10 @@ ureq = "2.12"
 rust-embed = "8"
 # Export / import du deck (fichier .sdeck)
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# Touches OBS : obs-websocket v5 (WebSocket + authentification SHA-256)
+tungstenite = "0.26"
+sha2 = "0.10"
+base64 = "0.22"
 
 winit = "0.30"
 
@@ -38,6 +42,8 @@ winit = "0.30"
 wasapi = "0.19"
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Threading"] }
 raw-window-handle = "0.6"
+# Touches Application : applis du menu Démarrer, icônes, fenêtres (même version que wasapi)
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_Graphics_Gdi", "Win32_Graphics_Dwm", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Storage_EnhancedStorage", "Win32_Storage_Packaging_Appx", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_SystemServices", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [build-dependencies]
 slint-build = "1.9"

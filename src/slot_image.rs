@@ -12,8 +12,24 @@ pub const SLOT_IMAGE_PX: u32 = 256;
 /// Taille maximale téléchargée (une photo d'appareil fait souvent 10 à 20 Mo).
 const MAX_IMAGE_BYTES: u64 = 30 * 1024 * 1024;
 
+/// Préfixe des icônes d'applications extraites (touches Application).
+pub const APP_ICON_PREFIX: &str = "app-icon-";
+
 pub fn is_image_appearance(appearance: &str) -> bool {
     appearance == "image"
+}
+
+/// Nom de fichier image (`discord.png`) plutôt qu'identifiant d'icône du catalogue (`music`).
+pub fn is_image_file_name(name: &str) -> bool {
+    std::path::Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg"
+            )
+        })
 }
 
 pub fn slot_photo_path(paths: &AppPaths, filename: &str) -> PathBuf {
@@ -357,6 +373,10 @@ pub fn list_slot_images(paths: &AppPaths) -> Result<Vec<String>> {
                 continue;
             };
             let lower = name.to_ascii_lowercase();
+            // Icônes d'applications extraites automatiquement : pas dans la bibliothèque.
+            if lower.starts_with(APP_ICON_PREFIX) {
+                continue;
+            }
             if lower.ends_with(".png")
                 || lower.ends_with(".jpg")
                 || lower.ends_with(".jpeg")

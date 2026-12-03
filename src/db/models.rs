@@ -26,6 +26,10 @@ pub enum SlotKind {
     Folder,
     Script,
     Alarm,
+    /// Ouvre une application, un fichier, un dossier ou un site.
+    App,
+    /// Pilote OBS Studio (obs-websocket).
+    Obs,
     Empty,
 }
 
@@ -36,6 +40,8 @@ impl SlotKind {
             SlotKind::Folder => "folder",
             SlotKind::Script => "script",
             SlotKind::Alarm => "alarm",
+            SlotKind::App => "app",
+            SlotKind::Obs => "obs",
             SlotKind::Empty => "empty",
         }
     }
@@ -46,6 +52,8 @@ impl SlotKind {
             "folder" => SlotKind::Folder,
             "script" => SlotKind::Script,
             "alarm" => SlotKind::Alarm,
+            "app" => SlotKind::App,
+            "obs" => SlotKind::Obs,
             _ => SlotKind::Empty,
         }
     }
@@ -84,6 +92,53 @@ pub struct Slot {
     pub fade_in_ms: i32,
     /// Fondu à l'arrêt et en fin de son, en ms (0 = aucun).
     pub fade_out_ms: i32,
+    /// Touche Application : ce qu'on ouvre (`shell:AppsFolder\…`, chemin d'un fichier,
+    /// d'un raccourci ou d'un dossier, adresse web).
+    pub app_target: Option<String>,
+    /// Touche Application : ramener la fenêtre si l'appli est déjà ouverte.
+    pub app_focus: bool,
+    /// Touche OBS : action (`scene`, `mute`, `source`, `stream`, `record`, …).
+    pub obs_action: Option<String>,
+    /// Touche OBS : scène ou entrée audio visée.
+    pub obs_target: Option<String>,
+    /// Touche OBS : source à afficher / masquer dans la scène `obs_target`.
+    pub obs_source: Option<String>,
+}
+
+impl Slot {
+    /// Touche vide à cette position (base pour en créer une).
+    pub fn empty(page_id: i64, row: i32, col: i32) -> Self {
+        Slot {
+            page_id,
+            row,
+            col,
+            kind: SlotKind::Empty,
+            label: None,
+            image_path: None,
+            slot_appearance: "color".into(),
+            sound_id: None,
+            child_page_id: None,
+            slot_volume: 1.0,
+            color_hex: None,
+            script_command: None,
+            script_shell: None,
+            alarm_time: None,
+            alarm_mode: "clock".into(),
+            alarm_minutes: None,
+            alarm_armed: false,
+            alarm_armed_at_ms: None,
+            shortcut_key: None,
+            repeat_mode: None,
+            loop_playback: false,
+            fade_in_ms: 0,
+            fade_out_ms: 0,
+            app_target: None,
+            app_focus: true,
+            obs_action: None,
+            obs_target: None,
+            obs_source: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

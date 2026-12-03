@@ -77,6 +77,11 @@ pub struct SlotExport {
     pub loop_playback: bool,
     pub fade_in_ms: i32,
     pub fade_out_ms: i32,
+    pub app_target: Option<String>,
+    pub app_focus: bool,
+    pub obs_action: Option<String>,
+    pub obs_target: Option<String>,
+    pub obs_source: Option<String>,
 }
 
 impl Default for SlotExport {
@@ -102,6 +107,11 @@ impl Default for SlotExport {
             loop_playback: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            app_target: None,
+            app_focus: true,
+            obs_action: None,
+            obs_target: None,
+            obs_source: None,
         }
     }
 }
@@ -126,7 +136,7 @@ impl Deck {
         for p in &self.profiles {
             for page in &p.pages {
                 for s in &page.slots {
-                    if s.appearance == "image" {
+                    if uses_image_file(s) {
                         if let Some(f) = s.image.as_ref().filter(|f| !f.is_empty()) {
                             set.insert(f.clone());
                         }
@@ -241,6 +251,11 @@ fn slot_to_export(s: &Slot, index: &HashMap<i64, usize>) -> SlotExport {
         loop_playback: s.loop_playback,
         fade_in_ms: s.fade_in_ms,
         fade_out_ms: s.fade_out_ms,
+        app_target: s.app_target.clone(),
+        app_focus: s.app_focus,
+        obs_action: s.obs_action.clone(),
+        obs_target: s.obs_target.clone(),
+        obs_source: s.obs_source.clone(),
     }
 }
 
@@ -485,7 +500,7 @@ fn slot_from_export(
     images: &HashMap<String, String>,
 ) -> Slot {
     let kind = SlotKind::from_str(&s.kind);
-    let image_path = if s.appearance == "image" {
+    let image_path = if uses_image_file(s) {
         s.image.as_ref().map(|f| images.get(f).cloned().unwrap_or_else(|| f.clone()))
     } else {
         s.image.clone()
@@ -515,7 +530,18 @@ fn slot_from_export(
         loop_playback: s.loop_playback,
         fade_in_ms: s.fade_in_ms,
         fade_out_ms: s.fade_out_ms,
+        app_target: s.app_target.clone(),
+        app_focus: s.app_focus,
+        obs_action: s.obs_action.clone(),
+        obs_target: s.obs_target.clone(),
+        obs_source: s.obs_source.clone(),
     }
+}
+
+/// La touche utilise un fichier image (photo, ou icône d'appli extraite) plutôt qu'une icône du catalogue.
+fn uses_image_file(s: &SlotExport) -> bool {
+    s.appearance == "image"
+        || s.image.as_deref().is_some_and(crate::slot_image::is_image_file_name)
 }
 
 fn unique_name(name: &str, taken: &HashSet<String>) -> String {

@@ -21,7 +21,8 @@ pub const DEFAULT_SLOT_ICON: &str = "";
 
 pub fn default_color_for_kind(kind: SlotKind) -> &'static str {
     match kind {
-        SlotKind::Sound | SlotKind::Script | SlotKind::Alarm => NEUTRAL_SLOT_COLOR,
+        SlotKind::Sound | SlotKind::Script | SlotKind::Alarm | SlotKind::App => NEUTRAL_SLOT_COLOR,
+        SlotKind::Obs => "#302e4a",
         SlotKind::Folder => "#1565c0",
         SlotKind::Empty => NEUTRAL_SLOT_COLOR,
     }
@@ -192,6 +193,8 @@ fn grid_kind_icon(s: &Slot) -> &'static str {
         SlotKind::Folder => "📁",
         SlotKind::Sound => "♪",
         SlotKind::Script => "▶",
+        SlotKind::App => "↗",
+        SlotKind::Obs => "●",
         SlotKind::Alarm => {
             if s.alarm_armed {
                 "▶"
@@ -210,6 +213,8 @@ fn kind_str(s: &Slot) -> &'static str {
         SlotKind::Sound => "sound",
         SlotKind::Folder => "folder",
         SlotKind::Script => "script",
+        SlotKind::App => "app",
+        SlotKind::Obs => "obs",
         SlotKind::Alarm => "alarm",
         SlotKind::Empty => "empty",
     }
@@ -249,6 +254,24 @@ fn default_label(s: &Slot) -> String {
                     .unwrap_or_else(crate::i18n::alarm_default_label)
             }
         }
+        SlotKind::App => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .or_else(|| s.app_target.as_deref().map(crate::apps::display_name))
+            .unwrap_or_else(|| crate::i18n::default_kind_label("app")),
+        SlotKind::Obs => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .or_else(|| {
+                let a = crate::obs::ObsAction::from_setting(s.obs_action.as_deref()?)?;
+                Some(a.default_label(
+                    s.obs_target.as_deref().unwrap_or(""),
+                    s.obs_source.as_deref().unwrap_or(""),
+                ))
+            })
+            .unwrap_or_else(|| "OBS".into()),
         SlotKind::Empty => String::new(),
     }
 }
@@ -261,7 +284,8 @@ pub fn hex_for_slot_editor(slot: Option<&Slot>, kind: &str) -> String {
         return default_color_for_kind(s.kind).to_string();
     }
     match kind {
-        "sound" | "script" | "alarm" | "empty" => NEUTRAL_SLOT_COLOR.into(),
+        "sound" | "script" | "alarm" | "app" | "empty" => NEUTRAL_SLOT_COLOR.into(),
+        "obs" => "#302e4a".into(),
         "folder" => "#1565c0".into(),
         _ => DEFAULT_SLOT_COLOR.into(),
     }

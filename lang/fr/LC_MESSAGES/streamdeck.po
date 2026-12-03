@@ -876,3 +876,120 @@ msgstr "{}\nUne copie de la base est faite chaque jour dans « backups » (les 7
 
 msgid "Open"
 msgstr "Ouvrir"
+
+msgid "Action"
+msgstr "Action"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "Application — pick one in the list"
+msgstr "Application — choisissez-la dans la liste"
+
+msgid "Audio input"
+msgstr "Entrée audio"
+
+msgid "Browse…"
+msgstr "Parcourir…"
+
+msgid "Connecting to OBS…"
+msgstr "Connexion à OBS…"
+
+msgid "Connection"
+msgstr "Connexion"
+
+msgid "Each press mutes or unmutes this input."
+msgstr "Chaque appui coupe ou rétablit cette entrée."
+
+msgid "Each press shows or hides this source in the scene."
+msgstr "Chaque appui affiche ou masque cette source dans la scène."
+
+msgid "Each press starts or stops it."
+msgstr "Chaque appui le lance ou l'arrête."
+
+msgid "If it's already open, bring its window to the front instead of opening another one"
+msgstr "Si elle est déjà ouverte, ramener sa fenêtre devant au lieu d'en ouvrir une autre"
+
+msgid "Input name (Mic/Aux…), exactly as in OBS"
+msgstr "Nom de l'entrée (Mic/Aux…), exactement comme dans OBS"
+
+msgid "Leave empty if authentication is off in OBS."
+msgstr "Laissez vide si l'authentification est désactivée dans OBS."
+
+msgid "Loading your apps…"
+msgstr "Chargement de vos applis…"
+
+msgid "Mute / unmute an audio input"
+msgstr "Couper / rétablir une entrée audio"
+
+msgid "No app found."
+msgstr "Aucune appli trouvée."
+
+msgid "No app matches « {} »"
+msgstr "Aucune appli ne correspond à « {} »"
+
+msgid "OBS keys switch scenes, mute the mic, show or hide a source, start the live stream or the recording. In OBS (version 28 or newer): Tools → WebSocket Server Settings → tick « Enable WebSocket server », then copy the port and the password here."
+msgstr "Les touches OBS changent de scène, coupent le micro, affichent ou masquent une source, lancent le live ou l'enregistrement. Dans OBS (version 28 ou plus) : Outils → Paramètres du serveur WebSocket → cochez « Activer le serveur WebSocket », puis recopiez ici le port et le mot de passe."
+
+msgid "OBS switches to this scene."
+msgstr "OBS passe sur cette scène."
+
+msgid "Opens: {}"
+msgstr "Ouvre : {}"
+
+msgid "Or a website, a file or a folder"
+msgstr "Ou un site web, un fichier ou un dossier"
+
+msgid "Password"
+msgstr "Mot de passe"
+
+msgid "Pause / resume recording"
+msgstr "Mettre en pause / reprendre l'enregistrement"
+
+msgid "Port"
+msgstr "Port"
+
+msgid "Save the replay buffer"
+msgstr "Enregistrer le replay"
+
+msgid "Saves the last seconds (the replay buffer must be started in OBS)."
+msgstr "Enregistre les dernières secondes (le tampon de relecture doit être lancé dans OBS)."
+
+msgid "Scene"
+msgstr "Scène"
+
+msgid "Scene name, exactly as in OBS"
+msgstr "Nom de la scène, exactement comme dans OBS"
+
+msgid "Search an app (Discord, Spotify…)"
+msgstr "Rechercher une appli (Discord, Spotify…)"
+
+msgid "Show / hide a source"
+msgstr "Afficher / masquer une source"
+
+msgid "Source name, exactly as in OBS"
+msgstr "Nom de la source, exactement comme dans OBS"
+
+msgid "Start / stop recording"
+msgstr "Lancer / arrêter l'enregistrement"
+
+msgid "Start / stop the live stream"
+msgstr "Lancer / arrêter le live"
+
+msgid "Switch to a scene"
+msgstr "Passer sur une scène"
+
+msgid "Test the connection"
+msgstr "Tester la connexion"
+
+msgid "Tip: in edit mode, you can also drag a shortcut from the desktop or the Start menu onto a key."
+msgstr "Astuce : en mode édition, vous pouvez aussi glisser un raccourci du bureau ou du menu Démarrer sur une touche."
+
+msgid "Virtual camera on / off"
+msgstr "Activer / couper la caméra virtuelle"
+
+msgid "https://… or C:\\…"
+msgstr "https://… ou C:\\…"
+
+msgid "« localhost » when OBS runs on this PC."
+msgstr "« localhost » quand OBS tourne sur ce PC."

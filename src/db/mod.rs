@@ -21,6 +21,7 @@ const MIGRATION_010: &str = include_str!("../../migrations/010_ui_language.sql")
 const MIGRATION_011: &str = include_str!("../../migrations/011_free_grid_size.sql");
 const MIGRATION_012: &str = include_str!("../../migrations/012_slot_repeat_mode.sql");
 const MIGRATION_013: &str = include_str!("../../migrations/013_slot_playback_options.sql");
+const MIGRATION_014: &str = include_str!("../../migrations/014_slot_app_obs.sql");
 
 fn load_migration_001(paths: &AppPaths) -> Result<String> {
     let migration_path = paths.base.join("migrations").join("001_init.sql");
@@ -124,6 +125,14 @@ pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
         repo.mark_migration_applied(13)?;
     }
 
+    // Touches Application et OBS.
+    if !repo.is_migration_applied(14)? {
+        if !repo.slots_have_column("app_target")? {
+            repo.migrate(MIGRATION_014)?;
+        }
+        repo.mark_migration_applied(14)?;
+    }
+
     repo.ensure_root_page()?;
     Ok(repo)
 }
@@ -201,6 +210,11 @@ mod tests {
             loop_playback: false,
             fade_in_ms: 0,
             fade_out_ms: 0,
+            app_target: None,
+            app_focus: true,
+            obs_action: None,
+            obs_target: None,
+            obs_source: None,
         }
     }
 

@@ -5,6 +5,7 @@
 //! - Plusieurs fichiers d'un coup : le premier va sur la touche visée, les suivants sur
 //!   les touches vides qui suivent.
 //! - Ailleurs (ou sur un dossier, un script…) : le son est seulement ajouté à la bibliothèque.
+//! - Un raccourci, un programme, un document ou un dossier devient une touche Application.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -20,7 +21,7 @@ const AUDIO_EXTS: &[&str] = &["wav", "mp3", "ogg", "flac", "m4a", "aac", "opus",
 /// Cases déjà promises à un fichier en cours d'import (dépôt de plusieurs fichiers).
 #[derive(Default)]
 pub struct DropState {
-    pending: HashSet<(i64, i32, i32)>,
+    pub(super) pending: HashSet<(i64, i32, i32)>,
 }
 
 impl Application {
@@ -31,14 +32,12 @@ impl Application {
             .unwrap_or("")
             .to_ascii_lowercase();
         if !AUDIO_EXTS.contains(&ext.as_str()) {
-            self.show_error(crate::i18n::tr(
-                "Only audio files can be dropped on the deck (WAV, MP3, OGG, FLAC, M4A…).",
-                "Seuls les fichiers audio peuvent être déposés sur le deck (WAV, MP3, OGG, FLAC, M4A…).",
-            ));
+            // Raccourci, programme, document ou dossier : une touche Application qui l'ouvre.
+            self.handle_dropped_app(path);
             return;
         }
         let page_id = self.nav.borrow().current();
-        let target = self.drop_target_cell(page_id);
+        let target = self.drop_target_cell(page_id, SlotKind::Sound);
         if let Some((r, c)) = target {
             self.drop_state.borrow_mut().pending.insert((page_id, r, c));
         }
@@ -91,7 +90,7 @@ impl Application {
 
     /// Case visée par le dépôt : celle sous le pointeur si elle peut recevoir un son,
     /// sinon (déjà promise à un autre fichier du même dépôt) la prochaine case libre.
-    fn drop_target_cell(&self, page_id: i64) -> Option<(i32, i32)> {
+    pub(super) fn drop_target_cell(&self, page_id: i64, replaces: SlotKind) -> Option<(i32, i32)> {
         // Pas de dépôt sur la grille quand un panneau la recouvre.
         if self.ui.get_show_slot_editor() || self.top_utility_modal().is_some() {
             return None;
@@ -111,7 +110,7 @@ impl Application {
             }
             match slots.iter().find(|s| s.row == r && s.col == c) {
                 None => true,
-                Some(s) => s.kind == SlotKind::Empty || (sound_ok && s.kind == SlotKind::Sound),
+                Some(s) => s.kind == SlotKind::Empty || (sound_ok && s.kind == replaces),
             }
         };
         let (r0, c0) = (index / grid.cols, index % grid.cols);
@@ -169,6 +168,11 @@ impl Application {
                 loop_playback: false,
                 fade_in_ms: 0,
                 fade_out_ms: 0,
+                app_target: None,
+                app_focus: true,
+                obs_action: None,
+                obs_target: None,
+                obs_source: None,
             },
         };
         self.repo.upsert_slot(&slot)?;

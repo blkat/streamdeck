@@ -598,6 +598,8 @@ fn wire_callbacks(app: Rc<Application>) {
     let a = app.clone();
     app.ui.on_app_pick(move |t, n| a.app_pick(&t, &n));
     let a = app.clone();
+    app.ui.on_app_set_hidden(move |t, hide| a.app_set_hidden(&t, hide));
+    let a = app.clone();
     app.ui.on_app_browse(move || a.app_browse());
     let a = app.clone();
     app.ui.on_app_custom_entered(move |t| a.app_custom_entered(&t));

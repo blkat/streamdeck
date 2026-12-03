@@ -1,6 +1,7 @@
 //! Touches Application (ouvrir une appli, un fichier, un dossier, un site) et OBS.
 
 use std::collections::hash_map::DefaultHasher;
+use std::collections::HashSet;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -12,6 +13,11 @@ use super::Application;
 use crate::apps::{self, InstalledApp};
 use crate::db::{Slot, SlotKind};
 use crate::obs::{self, ObsAction, ObsConfig};
+
+/// Applis masquées à la main dans la liste.
+const APPS_HIDDEN: &str = "apps_hidden";
+/// Outils de Windows réaffichés à la main (masqués d'office sinon).
+const APPS_SHOWN: &str = "apps_shown";
 
 impl Application {
     // ------------------------------------------------------------ Application
@@ -37,14 +43,59 @@ impl Application {
 
     pub(super) fn filter_apps(&self, query: &str) {
         let q = fold(query.trim());
-        let items: Vec<crate::AppItem> = self
-            .installed_apps
-            .borrow()
+        let show_all = self.ui.get_apps_show_all();
+        let (hidden, shown) = (self.app_list_setting(APPS_HIDDEN), self.app_list_setting(APPS_SHOWN));
+        let is_hidden = |a: &InstalledApp| hidden.contains(&a.target) || (a.system && !shown.contains(&a.target));
+        let apps = self.installed_apps.borrow();
+        let hidden_count = apps.iter().filter(|a| is_hidden(a)).count();
+        let items: Vec<crate::AppItem> = apps
             .iter()
+            .filter(|a| show_all || !is_hidden(a))
             .filter(|a| q.is_empty() || fold(&a.name).contains(&q))
-            .map(|a: &InstalledApp| crate::AppItem { name: a.name.clone().into(), target: a.target.clone().into() })
+            .map(|a| crate::AppItem {
+                name: a.name.clone().into(),
+                target: a.target.clone().into(),
+                hidden: is_hidden(a),
+            })
             .collect();
+        self.ui.set_apps_hidden_count(hidden_count as i32);
         self.ui.set_app_items(ModelRc::new(VecModel::from(items)));
+    }
+
+    /// Masque une appli de la liste, ou la réaffiche (y compris un outil de Windows).
+    pub(super) fn app_set_hidden(&self, target: &str, hide: bool) {
+        let mut hidden = self.app_list_setting(APPS_HIDDEN);
+        let mut shown = self.app_list_setting(APPS_SHOWN);
+        if hide {
+            hidden.insert(target.to_string());
+            shown.remove(target);
+        } else {
+            hidden.remove(target);
+            shown.insert(target.to_string());
+        }
+        self.report(self.save_app_list_setting(APPS_HIDDEN, &hidden));
+        self.report(self.save_app_list_setting(APPS_SHOWN, &shown));
+        self.filter_apps(&self.ui.get_app_query());
+    }
+
+    /// Liste de cibles rangée dans un réglage (une par ligne). Commune à tous les profils.
+    fn app_list_setting(&self, key: &str) -> HashSet<String> {
+        self.repo
+            .get_setting(key)
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .map(String::from)
+            .collect()
+    }
+
+    fn save_app_list_setting(&self, key: &str, set: &HashSet<String>) -> Result<()> {
+        let mut v: Vec<&str> = set.iter().map(String::as_str).collect();
+        v.sort_unstable();
+        self.repo.set_setting(key, &v.join("\n"))
     }
 
     /// Une appli choisie dans la liste (ou un fichier) : nom et icône proposés sur la touche.

@@ -993,3 +993,18 @@ msgstr "https://… ou C:\\…"
 
 msgid "« localhost » when OBS runs on this PC."
 msgstr "« localhost » quand OBS tourne sur ce PC."
+
+msgid "Show"
+msgstr "Afficher"
+
+msgid "Hide"
+msgstr "Masquer"
+
+msgid "Show all"
+msgstr "Tout afficher"
+
+msgid "Showing everything, hidden apps are greyed out."
+msgstr "Tout est affiché : les applis masquées sont en gris."
+
+msgid "{} apps hidden (Windows tools and the ones you hid)."
+msgstr "{} applis masquées (outils de Windows et celles que vous avez masquées)."

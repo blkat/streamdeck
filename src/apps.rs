@@ -15,6 +15,8 @@ pub const APPS_FOLDER_PREFIX: &str = "shell:AppsFolder\\";
 pub struct InstalledApp {
     pub name: String,
     pub target: String,
+    /// Outil de Windows ou de développeur (masqué par défaut dans la liste).
+    pub system: bool,
 }
 
 /// Nom lisible d'une cible saisie ou déposée (« Discord », « Documents », « youtube.com »).
@@ -31,18 +33,56 @@ pub fn display_name(target: &str) -> String {
         .unwrap_or_else(|| t.to_string())
 }
 
-/// Entrées du menu Démarrer à ne pas proposer (désinstalleurs, aides, liens web…).
+/// Entrées du menu Démarrer à ne jamais proposer : désinstalleurs, aides, liens web,
+/// doublons 32 bits…
 fn is_noise(name: &str, id: &str) -> bool {
     let n = name.to_lowercase();
     let i = id.to_lowercase();
-    ["uninstall", "désinstaller", "desinstaller", "readme", "lisez-moi", "release notes"]
-        .iter()
-        .any(|w| n.contains(w))
+    const WORDS: &[&str] = &[
+        "uninstall", "désinstaller", "desinstaller", "readme", "lisez-moi", "release notes",
+        "documentation", "manual", "manuel", "web site", "website", "faq", "sample",
+        "reset preferences",
+    ];
+    WORDS.iter().any(|w| n.contains(w))
         || [".url", ".txt", ".chm", ".pdf", ".htm", ".html", ".ini", ".log"]
             .iter()
             .any(|e| i.ends_with(e))
         || i.starts_with("http://")
         || i.starts_with("https://")
+        // SysWOW64 : versions 32 bits en double des outils de Windows.
+        || i.starts_with("{d65231b0-b2f1-4857-a4ce-a8e7c6ea7d27}")
+}
+
+/// Outils de Windows et de développeur : utiles à peu de monde, donc masqués par défaut.
+/// `path` est le programme visé quand on le connaît.
+fn is_system_tool(name: &str, id: &str, path: Option<&str>) -> bool {
+    let n = name.to_lowercase();
+    let i = id.to_lowercase();
+    if let Some(p) = path.map(|p| p.to_lowercase().replace('/', "\\")) {
+        let windows_dir = std::env::var("SystemRoot")
+            .unwrap_or_else(|_| r"C:\Windows".into())
+            .to_lowercase();
+        let file = p.rsplit('\\').next().unwrap_or(&p);
+        // Outils de Windows qu'on garde quand même : ce sont des raccourcis courants.
+        const KEEP: &[&str] = &["cmd.exe", "powershell.exe", "taskmgr.exe", "explorer.exe", "notepad.exe"];
+        if p.starts_with(&format!("{windows_dir}\\")) && !KEEP.contains(&file) {
+            return true;
+        }
+        if p.ends_with(".msc") {
+            return true;
+        }
+    }
+    const DEV: &[&str] = &[
+        "command prompt for vs", "developer powershell", "native tools", "cross tools",
+        "application verifier", "software development kit", "app cert kit", "debuggable package",
+        "powershell ise", "pre-boot manager", "preboot manager",
+    ];
+    const SYSTEM_IDS: &[&str] = &[
+        "microsoftwindows.client.", "microsoft.gethelp_", "microsoft.windowsfeedbackhub_",
+        "microsoft.windows.administrativetools", "microsoft.windows.shell.rundialog",
+        "microsoft.office.setlang", "microsoft.office.spreadsheetcompare",
+    ];
+    DEV.iter().any(|w| n.contains(w)) || SYSTEM_IDS.iter().any(|w| i.starts_with(w))
 }
 
 #[cfg(windows)]
@@ -77,7 +117,7 @@ mod win {
         CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO,
         BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HGDIOBJ,
     };
-    use windows::Win32::Storage::EnhancedStorage::PKEY_AppUserModel_ID;
+    use windows::Win32::Storage::EnhancedStorage::{PKEY_AppUserModel_ID, PKEY_Link_TargetParsingPath};
     use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
     use windows::Win32::System::Com::StructuredStorage::PropVariantToStringAlloc;
     use windows::Win32::System::Com::{
@@ -93,7 +133,7 @@ mod win {
     };
     use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
     use windows::Win32::UI::Shell::{
-        IEnumShellItems, IShellItem, IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName,
+        IEnumShellItems, IShellItem, IShellItem2, IShellItemImageFactory, IShellLinkW, SHCreateItemFromParsingName,
         SHGetKnownFolderItem, SHGetKnownFolderPath, ShellExecuteW, ShellLink, BHID_EnumItems,
         FOLDERID_AppsFolder, KF_FLAG_DEFAULT, SIGDN_NORMALDISPLAY, SIGDN_PARENTRELATIVEPARSING,
         SIIGBF, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SLGP_RAWPATH,
@@ -153,13 +193,17 @@ mod win {
                     if name.trim().is_empty() || id.is_empty() || is_noise(&name, &id) {
                         continue;
                     }
+                    let known = resolve_known_folder_path(&id);
                     // Appli désinstallée dont l'entrée est restée dans le menu Démarrer.
-                    if resolve_known_folder_path(&id).is_some_and(|p| !std::path::Path::new(&p).exists()) {
+                    if known.as_deref().is_some_and(|p| !std::path::Path::new(p).exists()) {
                         continue;
                     }
+                    let path = known.or_else(|| link_target(item));
+                    let system = is_system_tool(&name, &id, path.as_deref());
                     apps.push(InstalledApp {
                         name,
                         target: format!("{APPS_FOLDER_PREFIX}{id}"),
+                        system,
                     });
                 }
             }
@@ -313,6 +357,14 @@ mod win {
     }
 
     /// `{GUID}\dossier\appli.exe` (forme des applis classiques du menu Démarrer) → chemin réel.
+    /// Programme visé par une entrée « raccourci » du menu Démarrer (outils d'administration…).
+    fn link_target(item: &IShellItem) -> Option<String> {
+        let item2: IShellItem2 = item.cast().ok()?;
+        let p = unsafe { item2.GetString(&PKEY_Link_TargetParsingPath) }.ok()?;
+        let s = unsafe { take_pwstr(p) };
+        (!s.is_empty()).then_some(s)
+    }
+
     fn resolve_known_folder_path(id: &str) -> Option<String> {
         let rest = id.strip_prefix('{')?;
         let (guid, tail) = rest.split_once('}')?;
@@ -550,6 +602,11 @@ mod win {
             let apps = list_installed_apps().unwrap();
             assert!(!apps.is_empty(), "au moins une appli dans le menu Démarrer");
             assert!(apps.iter().all(|a| a.target.starts_with(APPS_FOLDER_PREFIX)));
+            if std::env::var("SHOW_APPS").is_ok() {
+                for a in &apps {
+                    println!("{}\t{}", if a.system { "SYS" } else { "   " }, a.name);
+                }
+            }
         }
 
         #[test]
@@ -584,5 +641,21 @@ mod tests {
         assert!(is_noise("Uninstall Foo", "x"));
         assert!(is_noise("Site web", "https://example.com"));
         assert!(!is_noise("Discord", "com.squirrel.Discord.Discord"));
+        assert!(is_noise("PuTTY Manual", "{G}/PuTTY/putty.chm"));
+        assert!(is_noise("Windows PowerShell (x86)", "{D65231B0-B2F1-4857-A4CE-A8E7C6EA7D27}/p.exe"));
+    }
+
+    #[test]
+    fn system_tools_are_flagged() {
+        let win = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let in_win = |f: &str| format!(r"{win}\System32\{f}");
+        let sys = |n: &str, id: &str, p: Option<&str>| is_system_tool(n, id, p);
+        assert!(sys("Accès vocal", "{G}", Some(&in_win("voiceaccess.exe"))));
+        assert!(sys("Services", "{G}", Some(&in_win("services.msc"))));
+        assert!(sys("x86_x64 Cross Tools Command Prompt for VS 2022", "Microsoft.AutoGenerated.{9}", None));
+        assert!(sys("Actions par clic", "MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy!ClickToDoApp", None));
+        assert!(!sys("Invite de commandes", "{G}", Some(&in_win("cmd.exe"))));
+        assert!(!sys("Discord", "com.squirrel.Discord.Discord", None));
+        assert!(!sys("Audacity", "{G}", Some(r"C:\Program Files\Audacity\Audacity.exe")));
     }
 }

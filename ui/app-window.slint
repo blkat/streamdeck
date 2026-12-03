@@ -94,6 +94,8 @@ export component AppWindow inherits Window {
     in-out property <[AppItem]> app-items;
     in-out property <bool> apps-loading: false;
     in-out property <string> app-query: "";
+    in-out property <int> apps-hidden-count: 0;
+    in-out property <bool> apps-show-all: false;
     // Touche OBS (+ réglages de connexion)
     in-out property <string> slot-editor-obs-action: "scene";
     in-out property <string> slot-editor-obs-target: "";
@@ -287,6 +289,7 @@ export component AppWindow inherits Window {
     callback slot-set-kind-obs();
     callback app-search(string);
     callback app-pick(string, string);
+    callback app-set-hidden(string, bool);
     callback app-browse();
     callback app-custom-entered(string);
     callback obs-refresh();
@@ -463,6 +466,9 @@ export component AppWindow inherits Window {
         app-query <=> root.app-query;
         app-search(t) => { root.app-search(t); }
         app-pick(t, n) => { root.app-pick(t, n); }
+        app-set-hidden(t, h) => { root.app-set-hidden(t, h); }
+        apps-hidden-count: root.apps-hidden-count;
+        apps-show-all <=> root.apps-show-all;
         app-browse => { root.app-browse(); }
         app-custom-entered(t) => { root.app-custom-entered(t); }
         obs-action <=> root.slot-editor-obs-action;

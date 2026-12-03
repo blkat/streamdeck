@@ -62,6 +62,8 @@ component SoundPicker inherits VerticalLayout {
 export struct AppItem {
     name: string,
     target: string,
+    // Masquée (à la main, ou outil de Windows) : visible seulement avec « Tout afficher ».
+    hidden: bool,
 }
 
 // Liste des applis installées (comme le menu Démarrer), avec recherche.
@@ -69,10 +71,13 @@ component AppPicker inherits VerticalLayout {
     in property <[AppItem]> items;
     in property <string> selected-target;
     in property <bool> loading;
+    in property <int> hidden-count;
+    in-out property <bool> show-all;
     in-out property <string> query;
     callback search(string);
     callback pick(string, string);
     callback browse();
+    callback set-hidden(string, bool);
 
     spacing: 6px;
     HorizontalLayout {
@@ -116,15 +121,74 @@ component AppPicker inherits VerticalLayout {
                 }
                 HorizontalLayout {
                     padding-left: Theme.sp-3;
-                    padding-right: Theme.sp-3;
+                    padding-right: 14px;
+                    spacing: Theme.sp-2;
                     Text {
+                        horizontal-stretch: 1;
                         text: it.name;
-                        color: Theme.text;
+                        color: it.hidden ? Theme.text-3 : Theme.text;
                         font-size: Theme.font-sm;
                         vertical-alignment: center;
                         overflow: elide;
                     }
+                    // Masquer / réafficher : visible au survol (toujours pour une appli masquée).
+                    Rectangle {
+                        visible: ta.has-hover || hide-ta.has-hover || it.hidden;
+                        width: hide-row.preferred-width + 12px;
+                        height: 24px;
+                        y: 4px;
+                        border-radius: Theme.radius-sm;
+                        background: hide-ta.has-hover ? Theme.surface-3 : transparent;
+                        hide-ta := TouchArea {
+                            clicked => { root.set-hidden(it.target, !it.hidden); }
+                        }
+                        hide-row := HorizontalLayout {
+                            x: 6px;
+                            spacing: 4px;
+                            alignment: center;
+                            VerticalLayout {
+                                alignment: center;
+                                Image {
+                                    width: 14px;
+                                    height: 14px;
+                                    source: it.hidden ? @image-url("icons/ui/eye.svg") : @image-url("icons/ui/eye-off.svg");
+                                    colorize: hide-ta.has-hover ? Theme.text : Theme.text-3;
+                                }
+                            }
+                            Text {
+                                text: it.hidden ? @tr("Show") : @tr("Hide");
+                                color: hide-ta.has-hover ? Theme.text : Theme.text-3;
+                                font-size: Theme.font-xs;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
                 }
+            }
+        }
+    }
+    if root.hidden-count > 0 || root.show-all: HorizontalLayout {
+        spacing: Theme.sp-2;
+        Text {
+            horizontal-stretch: 1;
+            text: root.show-all ? @tr("Showing everything, hidden apps are greyed out.")
+                : @tr("{} apps hidden (Windows tools and the ones you hid).", root.hidden-count);
+            color: Theme.text-3;
+            font-size: Theme.font-xs;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        Text {
+            text: @tr("Show all");
+            color: Theme.text-2;
+            font-size: Theme.font-sm;
+            vertical-alignment: center;
+        }
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                checked <=> root.show-all;
+                toggled => { root.search(root.query); }
             }
         }
     }
@@ -197,8 +261,11 @@ export component SlotEditor inherits Rectangle {
     in property <[AppItem]> apps;
     in property <bool> apps-loading;
     in-out property <string> app-query;
+    in property <int> apps-hidden-count;
+    in-out property <bool> apps-show-all;
     callback app-search(string);
     callback app-pick(string, string);
+    callback app-set-hidden(string, bool);
     callback app-browse();
     callback app-custom-entered(string);
     // OBS
@@ -398,9 +465,12 @@ export component SlotEditor inherits Rectangle {
                             loading: root.apps-loading;
                             selected-target: root.app-target;
                             query <=> root.app-query;
+                            hidden-count: root.apps-hidden-count;
+                            show-all <=> root.apps-show-all;
                             search(t) => { root.app-search(t); }
                             pick(t, n) => { root.app-pick(t, n); }
                             browse => { root.app-browse(); }
+                            set-hidden(t, h) => { root.app-set-hidden(t, h); }
                         }
                         FieldLabel { text: @tr("Or a website, a file or a folder"); }
                         LineEdit {

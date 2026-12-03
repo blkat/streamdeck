@@ -58,13 +58,22 @@ fichier `portable.txt` (non versionné). `scripts\reset-user-data.ps1` repart d'
 
 ## Distribuer
 
+1. Fermer Streamdeck s'il tourne (sinon `sd-rs.exe` est verrouillé et la compilation échoue).
+2. Pour une nouvelle version, changer `version = "..."` dans `Cargo.toml` : les deux fichiers
+   portent ce numéro.
+3. Dans PowerShell, depuis le dossier du projet :
+
 ```powershell
-.\scripts\prepare-release.ps1              # compile puis prépare dist\
-.\scripts\prepare-release.ps1 -SkipBuild   # sans recompiler
+powershell -ExecutionPolicy Bypass -File .\scripts\prepare-release.ps1
 ```
 
-La version vient de `Cargo.toml`. Il faut Inno Setup 6 pour l'installateur
-(`winget install JRSoftware.InnoSetup`) ; sans lui, seul le `.zip` est produit.
+Le script compile, puis produit le `.zip` et l'installateur dans `dist\` (une à deux minutes,
+jusqu'au message « Termine »). Les fichiers précédents sont remplacés. `-ExecutionPolicy Bypass`
+évite le refus de Windows de lancer un `.ps1`, pour ce lancement seulement. Ajouter `-SkipBuild`
+à la fin pour ne pas recompiler.
+
+Il faut Inno Setup 6 pour l'installateur (`winget install JRSoftware.InnoSetup`) ; sans lui,
+seul le `.zip` est produit.
 
 | Fichier (dans `dist\`) | Programme | Données (base, sons, images, réglages) |
 |---|---|---|

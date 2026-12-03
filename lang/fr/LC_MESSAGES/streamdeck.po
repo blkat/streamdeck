@@ -825,3 +825,54 @@ msgstr "« Toujours au premier plan » ne vaut que pour le profil « {} ». La l
 
 msgid "Shared by all profiles."
 msgstr "Commun à tous les profils."
+
+msgid "Backup"
+msgstr "Sauvegarde"
+
+msgid "Export the whole deck"
+msgstr "Exporter tout le deck"
+
+msgid "All profiles, keys and the whole sound library in one .sdeck file. Keep it as a backup or open it on another PC."
+msgstr "Tous les profils, leurs touches et toute la bibliothèque de sons dans un seul fichier .sdeck. Gardez-le en sauvegarde ou ouvrez-le sur un autre PC."
+
+msgid "Please wait…"
+msgstr "Patientez…"
+
+msgid "Export…"
+msgstr "Exporter…"
+
+msgid "Export this profile"
+msgstr "Exporter ce profil"
+
+msgid "Only « {} » and the sounds it uses: handy to share it."
+msgstr "Seulement « {} » et les sons qu'il utilise : pratique pour le partager."
+
+msgid "Import a .sdeck file"
+msgstr "Importer un fichier .sdeck"
+
+msgid "Add its profiles to yours, or replace your profiles with them. Your sound library is kept."
+msgstr "Ajoutez ses profils aux vôtres, ou remplacez les vôtres par les siens. Votre bibliothèque de sons est conservée."
+
+msgid "Import…"
+msgstr "Importer…"
+
+msgid "Your current profiles, their keys and folders will be deleted (a copy of the database is kept in « backups »). Continue?"
+msgstr "Vos profils actuels, leurs touches et leurs dossiers seront supprimés (une copie de la base est gardée dans « backups »). Continuer ?"
+
+msgid "Replace my profiles"
+msgstr "Remplacer mes profils"
+
+msgid "Yes, replace"
+msgstr "Oui, remplacer"
+
+msgid "Add these profiles"
+msgstr "Ajouter ces profils"
+
+msgid "Data folder"
+msgstr "Dossier des données"
+
+msgid "{}\nA copy of the database is made every day in « backups » (the last 7 are kept)."
+msgstr "{}\nUne copie de la base est faite chaque jour dans « backups » (les 7 dernières sont gardées)."
+
+msgid "Open"
+msgstr "Ouvrir"

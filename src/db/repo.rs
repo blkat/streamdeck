@@ -72,6 +72,85 @@ impl DbRepository {
         Ok(())
     }
 
+    /// Réglages en vigueur d'un profil (valeur propre, sinon valeur commune).
+    pub fn profile_settings(&self, profile: i64) -> Result<Vec<(String, String)>> {
+        let saved = self.profile.get();
+        self.profile.set(Some(profile));
+        let out = PROFILE_SETTINGS
+            .iter()
+            .filter_map(|k| match self.get_setting(k) {
+                Ok(Some(v)) => Some(Ok((k.to_string(), v))),
+                Ok(None) => None,
+                Err(e) => Some(Err(e)),
+            })
+            .collect();
+        self.profile.set(saved);
+        out
+    }
+
+    /// Écrit un réglage propre à un profil donné (ignoré si ce n'est pas un réglage de profil).
+    pub fn set_profile_setting(&self, profile: i64, key: &str, value: &str) -> Result<()> {
+        if !PROFILE_SETTINGS.contains(&key) {
+            return Ok(());
+        }
+        self.conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![profile_key(profile, key), value],
+        )?;
+        Ok(())
+    }
+
+    /// Exécute `f` dans une transaction : tout ou rien.
+    pub fn in_transaction<T>(&self, f: impl FnOnce() -> Result<T>) -> Result<T> {
+        self.conn.execute_batch("BEGIN IMMEDIATE")?;
+        match f() {
+            Ok(v) => {
+                self.conn.execute_batch("COMMIT")?;
+                Ok(v)
+            }
+            Err(e) => {
+                let _ = self.conn.execute_batch("ROLLBACK");
+                Err(e)
+            }
+        }
+    }
+
+    /// Copie cohérente de la base dans un fichier (sauvegarde), même pendant l'utilisation.
+    pub fn backup_to(&self, dest: &Path) -> Result<()> {
+        if dest.exists() {
+            std::fs::remove_file(dest)?;
+        }
+        self.conn
+            .execute("VACUUM INTO ?1", params![dest.to_string_lossy()])
+            .context("sauvegarde de la base")?;
+        Ok(())
+    }
+
+    pub fn list_child_pages(&self, parent: i64) -> Result<Vec<Page>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, parent_id, name, sort_order FROM pages WHERE parent_id = ?1 ORDER BY sort_order, id",
+        )?;
+        let rows = stmt.query_map(params![parent], |r| {
+            Ok(Page {
+                id: r.get(0)?,
+                parent_id: r.get(1)?,
+                name: r.get(2)?,
+                sort_order: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    pub fn find_sound_by_file(&self, file_path: &str) -> Result<Option<i64>> {
+        let mut stmt = self.conn.prepare("SELECT id FROM sounds WHERE file_path = ?1 LIMIT 1")?;
+        let mut rows = stmt.query(params![file_path])?;
+        Ok(match rows.next()? {
+            Some(r) => Some(r.get(0)?),
+            None => None,
+        })
+    }
+
     pub fn delete_profile_settings(&self, profile: i64) -> Result<()> {
         self.conn.execute(
             "DELETE FROM settings WHERE key LIKE ?1",

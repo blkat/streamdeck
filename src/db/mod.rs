@@ -149,6 +149,7 @@ mod tests {
         .unwrap();
         let paths = AppPaths {
             base: base.clone(),
+            data: base.clone(),
             db: base.join("test.db"),
             sounds: base.join("assets/sounds"),
             images: base.join("assets/images"),
@@ -165,6 +166,7 @@ mod tests {
         let base = dir.path().to_path_buf();
         let paths = AppPaths {
             base: base.clone(),
+            data: base.clone(),
             db: base.join("t.db"),
             sounds: base.join("s"),
             images: base.join("i"),

@@ -21,7 +21,7 @@ pub fn slot_photo_path(paths: &AppPaths, filename: &str) -> PathBuf {
 }
 
 pub fn load_slot_photo(paths: &AppPaths, filename: &str) -> Option<Image> {
-    load_slot_photo_at_base(&paths.base, filename)
+    load_slot_photo_at_base(&paths.data, filename)
 }
 
 pub fn load_slot_photo_at_base(base: &Path, filename: &str) -> Option<Image> {
@@ -379,6 +379,7 @@ mod tests {
         let base = tempfile::tempdir().unwrap().keep();
         let paths = AppPaths {
             base: base.clone(),
+            data: base.clone(),
             db: base.join("soundboard.db"),
             sounds: base.join("assets").join("sounds"),
             images: base.join("assets").join("images"),

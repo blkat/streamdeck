@@ -12,6 +12,8 @@
 /soundboard.db.*.bak
 /temp/
 /logs/
+/backups/
+*.sdeck
 
 # Sons et images importés — garder uniquement les .gitkeep
 /assets/sounds/*

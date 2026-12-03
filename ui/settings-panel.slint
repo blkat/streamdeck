@@ -24,6 +24,18 @@ export component SettingsPanel inherits Rectangle {
     in property <[ProfileItem]> profiles;
     in property <string> profile-name;
     in property <bool> multi-profile: root.profiles.length > 1;
+    // Sauvegarde
+    in property <string> data-dir;
+    in property <bool> backup-busy: false;
+    in property <string> import-summary: "";
+    in-out property <bool> import-confirm-replace: false;
+    callback export-all();
+    callback export-profile();
+    callback import-pick();
+    callback import-add();
+    callback import-replace();
+    callback import-cancel();
+    callback open-data-dir();
     in-out property <int> profile-confirm-delete: -1;
     callback profile-use(int);
     callback profile-rename(int, string);
@@ -111,6 +123,12 @@ export component SettingsPanel inherits Rectangle {
                     clicked => { root.section = "profiles"; }
                 }
                 NavItem {
+                    text: @tr("Backup");
+                    icon: @image-url("icons/ui/archive.svg");
+                    selected: root.section == "backup";
+                    clicked => { root.section = "backup"; }
+                }
+                NavItem {
                     text: @tr("Grid");
                     icon: @image-url("icons/ui/grid.svg");
                     selected: root.section == "grid";
@@ -171,6 +189,7 @@ export component SettingsPanel inherits Rectangle {
                             : root.section == "sounds" ? @tr("Sounds")
                             : root.section == "images" ? @tr("Images")
                             : root.section == "profiles" ? @tr("Profiles")
+                            : root.section == "backup" ? @tr("Backup")
                             : root.section == "grid" ? @tr("Grid")
                             : root.section == "shortcuts" ? @tr("Shortcuts")
                             : root.section == "window" ? @tr("Window")
@@ -215,7 +234,7 @@ export component SettingsPanel inherits Rectangle {
                     alignment: start;
 
                     // Avec plusieurs profils : dire si la section vaut pour le profil actif ou pour tous.
-                    if root.multi-profile && root.section != "profiles": Rectangle {
+                    if root.multi-profile && root.section != "profiles" && root.section != "backup": Rectangle {
                         private property <bool> own: root.section == "audio" || root.section == "grid"
                             || root.section == "shortcuts" || root.section == "window";
                         border-radius: Theme.radius-sm;
@@ -403,6 +422,102 @@ export component SettingsPanel inherits Rectangle {
                         rename(id, n) => { root.profile-rename(id, n); }
                         delete(id) => { root.profile-delete(id); }
                         create => { root.profile-create(); }
+                    }
+
+                    // ===== Sauvegarde : export / import =====
+                    if root.section == "backup": VerticalLayout {
+                        SettingRow {
+                            label: @tr("Export the whole deck");
+                            hint: @tr("All profiles, keys and the whole sound library in one .sdeck file. Keep it as a backup or open it on another PC.");
+                            Button2 {
+                                text: root.backup-busy ? @tr("Please wait…") : @tr("Export…");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/download.svg");
+                                clicked => { if (!root.backup-busy) { root.export-all(); } }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Export this profile");
+                            hint: @tr("Only « {} » and the sounds it uses: handy to share it.", root.profile-name);
+                            Button2 {
+                                text: @tr("Export…");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/download.svg");
+                                clicked => { if (!root.backup-busy) { root.export-profile(); } }
+                            }
+                        }
+                        SettingRow {
+                            label: @tr("Import a .sdeck file");
+                            hint: @tr("Add its profiles to yours, or replace your profiles with them. Your sound library is kept.");
+                            last: root.import-summary != "";
+                            Button2 {
+                                text: @tr("Import…");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/upload.svg");
+                                clicked => { if (!root.backup-busy) { root.import-pick(); } }
+                            }
+                        }
+                        if root.import-summary != "": Rectangle {
+                            border-radius: Theme.radius;
+                            background: Theme.surface-2;
+                            VerticalLayout {
+                                padding: Theme.sp-3;
+                                spacing: Theme.sp-2;
+                                Text {
+                                    text: root.import-summary;
+                                    color: Theme.text;
+                                    font-size: Theme.font-sm;
+                                    wrap: word-wrap;
+                                }
+                                if root.import-confirm-replace: Text {
+                                    text: @tr("Your current profiles, their keys and folders will be deleted (a copy of the database is kept in « backups »). Continue?");
+                                    color: Theme.danger-text;
+                                    font-size: Theme.font-xs;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: Theme.sp-2;
+                                    alignment: end;
+                                    Button2 {
+                                        text: @tr("Cancel");
+                                        clicked => {
+                                            root.import-confirm-replace = false;
+                                            root.import-cancel();
+                                        }
+                                    }
+                                    if !root.import-confirm-replace: Button2 {
+                                        text: @tr("Replace my profiles");
+                                        variant: "danger-soft";
+                                        clicked => { root.import-confirm-replace = true; }
+                                    }
+                                    if root.import-confirm-replace: Button2 {
+                                        text: @tr("Yes, replace");
+                                        variant: "danger-soft";
+                                        clicked => {
+                                            root.import-confirm-replace = false;
+                                            root.import-replace();
+                                        }
+                                    }
+                                    if !root.import-confirm-replace: Button2 {
+                                        text: @tr("Add these profiles");
+                                        variant: "primary";
+                                        clicked => { root.import-add(); }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: Theme.sp-3; }
+                        SettingRow {
+                            label: @tr("Data folder");
+                            hint: @tr("{}\nA copy of the database is made every day in « backups » (the last 7 are kept).", root.data-dir);
+                            last: true;
+                            Button2 {
+                                text: @tr("Open");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/folder.svg");
+                                clicked => { root.open-data-dir(); }
+                            }
+                        }
                     }
 
                     // ===== Grille =====

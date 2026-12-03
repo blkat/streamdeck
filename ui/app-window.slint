@@ -66,6 +66,10 @@ export component AppWindow inherits Window {
     in-out property <bool> settings-show-back: true;
     in-out property <string> settings-ytdlp-version: "";
     in-out property <bool> settings-ytdlp-updating: false;
+    in-out property <string> settings-data-dir: "";
+    in-out property <bool> settings-backup-busy: false;
+    in-out property <string> settings-import-summary: "";
+    in-out property <bool> settings-import-confirm-replace: false;
     in-out property <bool> show-capture: false;
     in-out property <bool> show-clip-editor: false;
     in-out property <bool> show-url-clip: false;
@@ -240,6 +244,13 @@ export component AppWindow inherits Window {
     callback profile-rename(int, string);
     callback profile-delete(int);
     callback settings-update-ytdlp();
+    callback backup-export-all();
+    callback backup-export-profile();
+    callback backup-import-pick();
+    callback backup-import-add();
+    callback backup-import-replace();
+    callback backup-import-cancel();
+    callback backup-open-data-dir();
     callback slot-editor-save();
     callback slot-editor-close();
     callback slot-set-kind-empty();
@@ -571,6 +582,17 @@ export component AppWindow inherits Window {
         profile-rename(id, n) => { root.profile-rename(id, n); }
         profile-delete(id) => { root.profile-delete(id); }
         profile-create => { root.profile-create(); }
+        data-dir: root.settings-data-dir;
+        backup-busy: root.settings-backup-busy;
+        import-summary: root.settings-import-summary;
+        import-confirm-replace <=> root.settings-import-confirm-replace;
+        export-all => { root.backup-export-all(); }
+        export-profile => { root.backup-export-profile(); }
+        import-pick => { root.backup-import-pick(); }
+        import-add => { root.backup-import-add(); }
+        import-replace => { root.backup-import-replace(); }
+        import-cancel => { root.backup-import-cancel(); }
+        open-data-dir => { root.backup-open-data-dir(); }
         changed => { root.settings-changed(); }
         close => { root.close-settings(); }
         drag => { root.window-drag(); }

@@ -2,6 +2,7 @@ mod grid_model;
 mod grid_shortcuts;
 mod file_drop;
 mod profiles;
+mod deck_backup;
 
 use crate::clip_preview::{
     analyze_clip_source, format_clip_time, range_to_seconds, ClipSourceInfo,
@@ -90,6 +91,8 @@ pub struct Application {
     hotkey_poll: RefCell<Option<Timer>>,
     /// Fichiers audio déposés en cours d'import (cases déjà promises).
     drop_state: RefCell<file_drop::DropState>,
+    /// Fichier .sdeck lu, en attente du choix « ajouter » / « remplacer ».
+    pending_import: RefCell<Option<deck_backup::PendingImport>>,
     /// Taille fenêtre avant ouverture d’un modal (réglages, éditeur de touche, etc.).
     window_size_before_overlay: RefCell<Option<(u32, u32)>>,
     alarm_tracker: RefCell<AlarmFireTracker>,
@@ -122,6 +125,10 @@ pub fn run() -> Result<()> {
         .map(Ok)
         .unwrap_or_else(|| repo.root_page_id())?;
     repo.set_profile_scope(Some(root_id));
+    // Copie quotidienne de la base (les 7 dernières), en cas de souci.
+    if let Err(e) = crate::backup::daily_db_backup(&repo, &paths.data) {
+        tracing::warn!("sauvegarde quotidienne : {e:#}");
+    }
     let nav = RefCell::new(Navigation::new(root_id));
 
     let policy = repo.audio_policy()?;
@@ -179,6 +186,7 @@ pub fn run() -> Result<()> {
         global_hotkeys: crate::global_hotkeys::GlobalHotkeys::start(),
         hotkey_poll: RefCell::new(None),
         drop_state: RefCell::new(file_drop::DropState::default()),
+        pending_import: RefCell::new(None),
         window_size_before_overlay: RefCell::new(None),
         alarm_tracker: RefCell::new(AlarmFireTracker::new()),
         alarm_poll: RefCell::new(None),
@@ -343,6 +351,20 @@ fn wire_callbacks(app: Rc<Application>) {
     });
     let a = app.clone();
     app.ui.on_settings_update_ytdlp(move || a.update_ytdlp());
+    let a = app.clone();
+    app.ui.on_backup_export_all(move || a.export_deck(None));
+    let a = app.clone();
+    app.ui.on_backup_export_profile(move || a.export_deck(Some(a.root_id.get())));
+    let a = app.clone();
+    app.ui.on_backup_import_pick(move || a.pick_import_file());
+    let a = app.clone();
+    app.ui.on_backup_import_add(move || a.report(a.confirm_import(crate::backup::ImportMode::Add)));
+    let a = app.clone();
+    app.ui.on_backup_import_replace(move || a.report(a.confirm_import(crate::backup::ImportMode::Replace)));
+    let a = app.clone();
+    app.ui.on_backup_import_cancel(move || a.cancel_import());
+    let a = app.clone();
+    app.ui.on_backup_open_data_dir(move || a.open_data_dir());
     let a = app.clone();
     app.ui.on_settings_changed(move || {
         a.report(a.apply_settings());
@@ -788,7 +810,7 @@ impl Application {
         let page_id = self.nav.borrow().current();
         let slots = self.repo.list_slots(page_id)?;
         let at_root = self.nav.borrow().is_at_root();
-        let models = build_grid_slots(&self.paths.base, &slots, at_root);
+        let models = build_grid_slots(&self.paths.data, &slots, at_root);
         self.ui.set_grid_slots(ModelRc::new(VecModel::from(models)));
         self.ui
             .set_page_path(self.page_breadcrumb()?.into());
@@ -2854,6 +2876,7 @@ impl Application {
         self.populate_output_devices_ui();
         self.load_grid_shortcuts_setting();
         self.load_shell_path_settings_ui();
+        self.refresh_backup_ui();
         let lang = self
             .repo
             .get_setting("ui_language")

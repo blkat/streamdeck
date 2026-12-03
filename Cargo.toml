@@ -29,6 +29,8 @@ dirs = "6"
 hound = "3.5"
 ureq = "2.12"
 rust-embed = "8"
+# Export / import du deck (fichier .sdeck)
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 winit = "0.30"
 

@@ -103,6 +103,15 @@ export component AppWindow inherits Window {
     in-out property <string> settings-obs-host: "localhost";
     in-out property <string> settings-obs-port: "4455";
     in-out property <string> settings-obs-password: "";
+    in-out property <bool> settings-remote-enabled: false;
+    in-out property <bool> settings-remote-running: false;
+    in-out property <string> settings-remote-error: "";
+    in-out property <string> settings-remote-clients: "";
+    in-out property <[string]> settings-remote-links: [];
+    in-out property <int> settings-remote-link-index: 0;
+    in-out property <image> settings-remote-qr;
+    in-out property <string> settings-remote-url: "";
+    in-out property <string> settings-remote-port: "8765";
 
     in-out property <string> capture-state: "idle";
     in-out property <string> capture-timer: "00:00";
@@ -288,6 +297,9 @@ export component AppWindow inherits Window {
     callback obs-refresh();
     callback obs-scene-chosen(string);
     callback settings-obs-test();
+    callback settings-remote-apply-port();
+    callback settings-remote-revoke();
+    callback settings-remote-pick-link(int);
     callback slot-test-alarm();
     callback alarm-popup-dismiss();
     callback slot-pick-icon(string);
@@ -567,6 +579,17 @@ export component AppWindow inherits Window {
         obs-ok: root.obs-ok;
         obs-loading: root.obs-loading;
         obs-test => { root.settings-obs-test(); }
+        remote-enabled <=> root.settings-remote-enabled;
+        remote-running: root.settings-remote-running;
+        remote-error: root.settings-remote-error;
+        remote-clients: root.settings-remote-clients;
+        remote-links: root.settings-remote-links;
+        remote-link-index <=> root.settings-remote-link-index;
+        remote-qr: root.settings-remote-qr;
+        remote-port <=> root.settings-remote-port;
+        remote-apply-port => { root.settings-remote-apply-port(); }
+        remote-revoke => { root.settings-remote-revoke(); }
+        remote-pick-link(i) => { root.settings-remote-pick-link(i); }
         changed => { root.settings-changed(); }
         close => { root.close-settings(); }
         drag => { root.window-drag(); }

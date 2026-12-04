@@ -128,6 +128,12 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
     app.ui.on_settings_changed(move || {
         a.report(a.apply_settings());
     });
+    let a = app.clone();
+    app.ui.on_settings_remote_apply_port(move || a.remote_apply_port());
+    let a = app.clone();
+    app.ui.on_settings_remote_revoke(move || a.remote_revoke());
+    let a = app.clone();
+    app.ui.on_settings_remote_pick_link(move |i| a.remote_pick_link(i));
 
     let a = app.clone();
     app.ui.on_open_capture(move || {

@@ -44,6 +44,18 @@ export component SettingsPanel inherits Rectangle {
     in property <bool> obs-ok;
     in property <bool> obs-loading;
     callback obs-test();
+    // Phone remote
+    in-out property <bool> remote-enabled: false;
+    in property <bool> remote-running: false;
+    in property <string> remote-error: "";
+    in property <string> remote-clients: "";
+    in property <[string]> remote-links;
+    in-out property <int> remote-link-index: 0;
+    in property <image> remote-qr;
+    in-out property <string> remote-port: "8765";
+    callback remote-apply-port();
+    callback remote-revoke();
+    callback remote-pick-link(int);
     in-out property <int> profile-confirm-delete: -1;
     callback profile-use(int);
     callback profile-rename(int, string);
@@ -142,6 +154,12 @@ export component SettingsPanel inherits Rectangle {
                     selected: root.section == "obs";
                     clicked => { root.section = "obs"; }
                 }
+                NavItem {
+                    text: @tr("Phone");
+                    icon: @image-url("icons/ui/device-mobile.svg");
+                    selected: root.section == "phone";
+                    clicked => { root.section = "phone"; }
+                }
                 Rectangle { vertical-stretch: 1; }
                 NavItem {
                     text: @tr("Back to deck");
@@ -180,6 +198,7 @@ export component SettingsPanel inherits Rectangle {
                             : root.section == "audio" ? @tr("Audio")
                             : root.section == "library" ? @tr("Sounds & images")
                             : root.section == "profiles" ? @tr("Profiles & backup")
+                            : root.section == "phone" ? @tr("Phone")
                             : "OBS";
                         color: Theme.text;
                         font-size: Theme.font-lg;
@@ -681,6 +700,102 @@ export component SettingsPanel inherits Rectangle {
                         }
                     }
 
+                    if root.section == "phone": VerticalLayout {
+                        Text {
+                            text: @tr("Use your phone as a deck: scan the QR code with the phone camera, the keys open in its browser. Nothing to install. The phone and the PC must be connected to each other: same Wi-Fi, phone hotspot, or USB cable with « USB tethering » turned on in the phone settings.");
+                            color: Theme.text-2;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        SettingRow {
+                            label: @tr("Phone remote");
+                            hint: root.remote-running ? root.remote-clients : root.remote-enabled ? "" : @tr("Off: nothing listens on the network.");
+                            last: !root.remote-enabled;
+                            Switch {
+                                checked <=> root.remote-enabled;
+                                toggled => { root.changed(); }
+                            }
+                        }
+                        if root.remote-error != "": Text {
+                            text: root.remote-error;
+                            color: Theme.danger-text;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        if root.remote-running && root.remote-links.length == 0: Text {
+                            text: @tr("No network connection found. Connect the PC to the phone (Wi-Fi, phone hotspot or USB cable with USB tethering): the QR code appears on its own.");
+                            color: Theme.text-2;
+                            font-size: Theme.font-xs;
+                            wrap: word-wrap;
+                        }
+                        if root.remote-running && root.remote-links.length > 0: VerticalLayout {
+                            spacing: Theme.sp-2;
+                            padding-top: Theme.sp-2;
+                            if root.remote-links.length > 1: SettingRow {
+                                label: @tr("Connection");
+                                hint: @tr("The one the phone uses to reach the PC.");
+                                ComboBox {
+                                    width: 250px;
+                                    model: root.remote-links;
+                                    current-index <=> root.remote-link-index;
+                                    selected(_) => { root.remote-pick-link(self.current-index); }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 196px;
+                                    height: 196px;
+                                    background: #ffffff;
+                                    border-radius: Theme.radius;
+                                    Image {
+                                        source: root.remote-qr;
+                                        width: 184px;
+                                        height: 184px;
+                                        image-rendering: pixelated;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.remote-links.length > 0 && root.remote-link-index >= 0 ? root.remote-links[root.remote-link-index] : "";
+                                color: Theme.text-2;
+                                font-size: Theme.font-xs;
+                                horizontal-alignment: center;
+                            }
+                            Text {
+                                text: @tr("The first time, Windows asks whether Streamdeck may use the network: allow it, including on public networks (phone hotspot and USB cable count as public).");
+                                color: Theme.text-3;
+                                font-size: Theme.font-xs;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if root.remote-enabled: SubHeading { text: @tr("Security"); }
+                        if root.remote-enabled: SettingRow {
+                            label: @tr("Revoke access");
+                            hint: @tr("New secret key: phones that scanned the old QR code can no longer use the keys.");
+                            Button2 {
+                                text: @tr("Revoke");
+                                clicked => { root.remote-revoke(); }
+                            }
+                        }
+                        if root.remote-enabled: SettingRow {
+                            label: @tr("Port");
+                            hint: @tr("Change it only if another program already uses it.");
+                            last: true;
+                            HorizontalLayout {
+                                spacing: Theme.sp-2;
+                                LineEdit {
+                                    width: 80px;
+                                    text <=> root.remote-port;
+                                    accepted => { root.remote-apply-port(); }
+                                }
+                                Button2 {
+                                    text: @tr("Apply");
+                                    clicked => { root.remote-apply-port(); }
+                                }
+                            }
+                        }
+                    }
                     if root.section == "obs": VerticalLayout {
                         Text {
                             text: @tr("OBS keys switch scenes, mute the mic, show or hide a source, start the live stream or the recording. In OBS (version 28 or newer): Tools → WebSocket Server Settings → tick « Enable WebSocket server », then copy the port and the password here.");

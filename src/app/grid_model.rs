@@ -15,7 +15,7 @@ const EMPTY_BTN: (u8, u8, u8) = (0x1f, 0x1f, 0x23);
 pub const DEFAULT_SLOT_COLOR: &str = "#ff9800";
 pub const NEUTRAL_SLOT_COLOR: &str = "#2a2a2f";
 /// Ancien gris neutre (plus sombre que les touches vides) : remplacé à l'affichage.
-const LEGACY_NEUTRAL: &str = "#1a1a1a";
+pub(super) const LEGACY_NEUTRAL: &str = "#1a1a1a";
 /// Pas d'icône par défaut : la touche affiche alors l'icône de son type (son, dossier…).
 pub const DEFAULT_SLOT_ICON: &str = "";
 
@@ -208,7 +208,7 @@ fn grid_kind_icon(s: &Slot) -> &'static str {
     }
 }
 
-fn kind_str(s: &Slot) -> &'static str {
+pub(super) fn kind_str(s: &Slot) -> &'static str {
     match s.kind {
         SlotKind::Sound => "sound",
         SlotKind::Folder => "folder",
@@ -220,7 +220,7 @@ fn kind_str(s: &Slot) -> &'static str {
     }
 }
 
-fn default_label(s: &Slot) -> String {
+pub(super) fn default_label(s: &Slot) -> String {
     match s.kind {
         SlotKind::Folder => s
             .label
@@ -289,4 +289,63 @@ pub fn hex_for_slot_editor(slot: Option<&Slot>, kind: &str) -> String {
         "folder" => "#1565c0".into(),
         _ => DEFAULT_SLOT_COLOR.into(),
     }
+}
+
+/// Touches d'une page pour la page web du téléphone (mêmes couleurs, noms et images que la grille).
+/// Les cases vides sont omises.
+pub fn remote_keys(db_slots: &[Slot], at_root: bool) -> Vec<serde_json::Value> {
+    use crate::slot_image::is_image_file_name;
+    use serde_json::json;
+    let grid = crate::navigation::grid();
+    let mut keys = Vec::new();
+    for row in 0..grid.rows {
+        for col in 0..grid.cols {
+            if is_home_slot(row, col) {
+                keys.push(json!({"r": row, "c": col, "k": "home"}));
+                continue;
+            }
+            if !at_root && is_back_slot(row, col) {
+                keys.push(json!({"r": row, "c": col, "k": "back"}));
+                continue;
+            }
+            let Some(s) = db_slots.iter().find(|s| s.row == row && s.col == col) else {
+                continue;
+            };
+            if s.kind == SlotKind::Empty {
+                continue;
+            }
+            let armed = s.kind == SlotKind::Alarm && s.alarm_armed;
+            let image = is_image_appearance(&s.slot_appearance);
+            let file = s.image_path.as_deref().map(str::trim).filter(|f| !f.is_empty());
+            let bg = if armed {
+                "#00c853".to_string()
+            } else if image {
+                "#0d0d0d".to_string()
+            } else {
+                s.color_hex
+                    .clone()
+                    .filter(|c| !c.eq_ignore_ascii_case(LEGACY_NEUTRAL))
+                    .unwrap_or_else(|| default_color_for_kind(s.kind).to_string())
+            };
+            let (photo, icon_img, icon) = match file {
+                Some(f) if image => (Some(f.to_string()), None, None),
+                Some(f) if is_image_file_name(f) => (None, Some(f.to_string()), None),
+                Some(f) => (None, None, crate::icons::canonical_icon_id(f)),
+                None => (None, None, None),
+            };
+            keys.push(json!({
+                "r": row,
+                "c": col,
+                "k": kind_str(s),
+                "l": s.label.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| default_label(s)),
+                "bg": bg,
+                "photo": photo,
+                "iconImg": icon_img,
+                "icon": icon,
+                "armed": armed,
+                "child": s.child_page_id,
+            }));
+        }
+    }
+    keys
 }

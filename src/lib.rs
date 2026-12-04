@@ -18,6 +18,7 @@ pub mod global_hotkeys;
 pub mod backup;
 pub mod apps;
 pub mod obs;
+pub mod remote;
 
 slint::include_modules!();
 

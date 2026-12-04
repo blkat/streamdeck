@@ -87,13 +87,18 @@ impl Application {
         let Some(slot) = slots.iter().find(|s| s.row == row && s.col == col) else {
             return Ok(());
         };
+        if let (SlotKind::Folder, Some(child)) = (slot.kind, slot.child_page_id) {
+            self.nav.borrow_mut().push(child);
+            return self.refresh_grid();
+        }
+        self.activate_slot(slot)
+    }
 
+    /// Action d'une touche, hors ouverture d'un dossier (fenêtre, raccourci clavier ou téléphone).
+    pub(super) fn activate_slot(&self, slot: &Slot) -> Result<()> {
         match slot.kind {
             SlotKind::Folder => {
-                if let Some(child) = slot.child_page_id {
-                    self.nav.borrow_mut().push(child);
-                    self.refresh_grid()?;
-                } else {
+                if slot.child_page_id.is_none() {
                     self.set_status(SharedString::from(
                         crate::i18n::tr("Folder without a page: in Edit mode, choose Folder, give it a name, then Save", "Dossier sans page : en mode Édition, choisissez Dossier, donnez un nom, puis Sauver"),
                     ));

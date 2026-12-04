@@ -14,6 +14,7 @@ mod library;
 mod settings;
 mod slot_editor;
 mod window;
+mod remote;
 
 use callbacks::wire_callbacks;
 #[cfg(windows)]
@@ -133,6 +134,13 @@ pub struct Application {
     editor_shortcut_override: RefCell<Option<String>>,
     editor_shortcut_use_default: RefCell<bool>,
     modifiers_down: RefCell<winit::keyboard::ModifiersState>,
+    /// Télécommande téléphone (serveur web local) quand elle est activée.
+    remote: RefCell<Option<crate::remote::RemoteServer>>,
+    remote_poll: RefCell<Option<Timer>>,
+    /// Change à chaque modification de la grille : les téléphones rechargent la page.
+    remote_version: Arc<std::sync::atomic::AtomicU64>,
+    /// Connexions du PC proposées pour le QR code (alignées sur la liste des réglages).
+    remote_links: RefCell<Vec<crate::remote::net::Link>>,
 }
 
 pub fn run() -> Result<()> {
@@ -226,6 +234,10 @@ pub fn run() -> Result<()> {
         editor_shortcut_override: RefCell::new(None),
         editor_shortcut_use_default: RefCell::new(true),
         modifiers_down: RefCell::new(winit::keyboard::ModifiersState::empty()),
+        remote: RefCell::new(None),
+        remote_poll: RefCell::new(None),
+        remote_version: Arc::new(std::sync::atomic::AtomicU64::new(1)),
+        remote_links: RefCell::new(Vec::new()),
     });
 
     *app.this.borrow_mut() = Rc::downgrade(&app);
@@ -242,6 +254,7 @@ pub fn run() -> Result<()> {
     app.start_global_hotkeys();
     app.refresh_grid()?;
     app.refresh_library()?;
+    app.init_remote();
     app.restore_window_size()?;
     app.apply_second_output();
     app.apply_always_on_top_setting();
@@ -332,6 +345,7 @@ impl Application {
         self.ui
             .set_page_crumbs(ModelRc::new(VecModel::from(self.page_crumbs()?)));
         self.ui.set_can_go_back(!at_root);
+        self.notify_remote();
         // Les raccourcis globaux suivent la page affichée.
         self.refresh_global_hotkeys();
         Ok(())

@@ -1062,3 +1062,39 @@ msgstr "Valeur personnalisée : {} LUFS (voir « Réglage précis » plus bas)."
 
 msgid "Fine tuning"
 msgstr "Réglage précis"
+
+msgid "Phone"
+msgstr "Téléphone"
+
+msgid "Use your phone as a deck: scan the QR code with the phone camera, the keys open in its browser. Nothing to install. The phone and the PC must be connected to each other: same Wi-Fi, phone hotspot, or USB cable with « USB tethering » turned on in the phone settings."
+msgstr "Utilisez votre téléphone comme deck : scannez le QR code avec l'appareil photo, les touches s'ouvrent dans le navigateur. Rien à installer. Le téléphone et le PC doivent être reliés : même Wi-Fi, partage de connexion du téléphone, ou câble USB avec « Partage de connexion USB » activé dans les réglages du téléphone."
+
+msgid "Phone remote"
+msgstr "Télécommande téléphone"
+
+msgid "Off: nothing listens on the network."
+msgstr "Désactivée : rien n'écoute sur le réseau."
+
+msgid "No network connection found. Connect the PC to the phone (Wi-Fi, phone hotspot or USB cable with USB tethering): the QR code appears on its own."
+msgstr "Aucune connexion réseau trouvée. Reliez le PC au téléphone (Wi-Fi, partage de connexion ou câble USB avec le partage de connexion USB) : le QR code apparaît tout seul."
+
+msgid "The one the phone uses to reach the PC."
+msgstr "Celle par laquelle le téléphone joint le PC."
+
+msgid "The first time, Windows asks whether Streamdeck may use the network: allow it, including on public networks (phone hotspot and USB cable count as public)."
+msgstr "La première fois, Windows demande si Streamdeck peut utiliser le réseau : autorisez-le, y compris sur les réseaux publics (le partage de connexion et le câble USB comptent comme publics)."
+
+msgid "Security"
+msgstr "Sécurité"
+
+msgid "Revoke access"
+msgstr "Révoquer l'accès"
+
+msgid "New secret key: phones that scanned the old QR code can no longer use the keys."
+msgstr "Nouvelle clé secrète : les téléphones qui ont scanné l'ancien QR code ne peuvent plus utiliser les touches."
+
+msgid "Revoke"
+msgstr "Révoquer"
+
+msgid "Change it only if another program already uses it."
+msgstr "À changer seulement si un autre programme l'utilise déjà."

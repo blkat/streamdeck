@@ -49,6 +49,7 @@ impl Application {
         self.apply_always_on_top(always_on_top);
         self.save_shell_path_settings()?;
         self.save_obs_settings()?;
+        self.apply_remote_settings()?;
 
         let pol = crate::db::AudioPolicy::from_setting(&policy);
         self.audio.lock().unwrap().set_policy(pol, max_ch);
@@ -112,6 +113,7 @@ impl Application {
         self.load_shell_path_settings_ui();
         self.refresh_backup_ui();
         self.load_obs_settings_ui();
+        self.sync_remote_ui();
         let lang = self
             .repo
             .get_setting("ui_language")

@@ -17,6 +17,8 @@ Stack : Rust · Slint · SQLite · binaire `sd-rs`.
 - Couleurs avec transparence, icônes SVG, images
 - Raccourcis clavier de grille et raccourcis globaux
 - Profils (touches et réglages propres à chaque profil)
+- Télécommande téléphone : le téléphone affiche la grille dans son navigateur (QR code), en Wi-Fi,
+  partage de connexion ou câble USB
 - Export / import du deck (`.sdeck`), copie de sécurité quotidienne
 
 Mode d'emploi (livré avec l'appli) : [GUIDE.md](GUIDE.md).
@@ -52,6 +54,7 @@ fichier `portable.txt` (non versionné). `scripts\reset-user-data.ps1` repart d'
 |---------|---------|
 | `src/` | Code Rust (`app/` : la fenêtre et ses actions) |
 | `ui/` | Interface Slint, icônes |
+| `web/` | Page du téléphone (intégrée au programme) |
 | `migrations/` | Schéma de la base (intégré au programme) |
 | `lang/` | Traductions françaises (`.po`) ; l'anglais est la langue des sources `@tr` |
 | `scripts/` | Préparation des versions à distribuer, remise à zéro des données |

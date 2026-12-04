@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#111113">
+<meta name="color-scheme" content="dark">
+<title>Streamdeck</title>
+<style>
+  :root {
+    --bg: #111113; --surface-1: #18181b; --surface-2: #1f1f23; --surface-3: #2a2a2f;
+    --border: #2c2c30; --text: #ececee; --text-2: #a8a8b0; --text-3: #6b6b73;
+    --accent: #4a8fe7; --danger: #e5484d; --danger-bg: #3a1d1f; --danger-text: #ff8a8a;
+    --success: #30a46c; --gap: 8px;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.3 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden; overscroll-behavior: none;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    touch-action: manipulation;
+  }
+  body { display: flex; flex-direction: column; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+  header {
+    flex: none; height: 48px; display: flex; align-items: center; gap: 6px;
+    padding: 0 8px 0 14px; background: var(--surface-1); border-bottom: 1px solid var(--border);
+  }
+  #crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; white-space: nowrap; }
+  .crumb { color: var(--text-2); font-size: 15px; padding: 6px 2px; overflow: hidden; text-overflow: ellipsis; }
+  .crumb.current { color: var(--text); font-weight: 600; }
+  .sep { color: var(--text-3); flex: none; }
+  #dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); flex: none; margin: 0 6px; transition: background .3s; }
+  #dot.on { background: var(--success); }
+  #dot.off { background: var(--danger); }
+  .hbtn {
+    flex: none; height: 36px; min-width: 36px; padding: 0 10px; border: 1px solid var(--border);
+    border-radius: 8px; background: var(--surface-2); color: var(--text);
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: 13px;
+  }
+  .hbtn:active { background: var(--surface-3); }
+  .hbtn svg { width: 18px; height: 18px; }
+  #stop { color: var(--danger-text); border-color: #4a2426; background: var(--danger-bg); }
+
+  main { flex: 1; min-height: 0; position: relative; }
+  #grid { position: absolute; display: grid; gap: var(--gap); }
+
+  .key {
+    position: relative; border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+    background: var(--surface-2); display: flex; align-items: center; justify-content: center;
+    transition: transform .08s ease, filter .08s ease;
+  }
+  .key.empty { background: var(--surface-2); opacity: .55; }
+  .key.live:active, .key.pressed { transform: scale(.93); filter: brightness(1.35); }
+  .key.armed { border: 2px solid var(--success); }
+  .key .photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .key .icon { width: var(--icon); height: var(--icon); object-fit: contain; pointer-events: none; }
+  .key .icon.kind { opacity: .8; }
+  .key.has-label .icon { margin-bottom: calc(var(--label) * 1.6); }
+  .key .label {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px calc(var(--label) * .5);
+    font-size: var(--label); font-weight: 600; text-align: center; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .key.has-photo .label { background: rgba(0,0,0,.66); padding-top: 4px; padding-bottom: 4px; }
+  .key.system .icon { opacity: 1; }
+
+  #overlay {
+    position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(17,17,19,.82); backdrop-filter: blur(2px); padding: 24px; z-index: 10;
+  }
+  #overlay.show { display: flex; }
+  #overlay .box {
+    max-width: 360px; text-align: center; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 14px; padding: 22px 20px;
+  }
+  #overlay h2 { margin: 0 0 8px; font-size: 17px; }
+  #overlay p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.45; }
+  .spinner { width: 26px; height: 26px; margin: 0 auto 14px; border-radius: 50%; border: 3px solid var(--surface-3); border-top-color: var(--accent); animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #toast {
+    position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(20px);
+    max-width: calc(100% - 32px); padding: 10px 14px; border-radius: 10px; font-size: 13px;
+    background: var(--danger-bg); color: var(--danger-text); border: 1px solid #4a2426;
+    opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 20;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  #awake { position: fixed; right: 0; bottom: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <div id="crumbs"></div>
+  <span id="dot" title=""></span>
+  <button class="hbtn" id="stop" aria-label="Stop">
+    <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+  </button>
+  <button class="hbtn" id="full" aria-label="Fullscreen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/></svg>
+  </button>
+</header>
+<main><div id="grid"></div></main>
+<div id="overlay"><div class="box"><div class="spinner" id="spin"></div><h2 id="ov-title"></h2><p id="ov-text"></p></div></div>
+<div id="toast"></div>
+<video id="awake" src="/keepawake.mp4" muted loop playsinline preload="auto"></video>
+
+<script>
+"use strict";
+const KEY = new URLSearchParams(location.search).get("k") || "";
+const T = {
+  en: {
+    connecting: "Connecting…", connectingText: "Reaching Streamdeck on the PC.",
+    lost: "Connection lost", lostText: "Reconnecting… Check that the PC is on, Streamdeck is open and the phone is still connected to it (Wi-Fi, hotspot or USB cable).",
+    denied: "Access denied", deniedText: "This QR code is no longer valid. In Streamdeck on the PC: Settings → Phone, then scan the QR code again.",
+    noKey: "Scan the QR code", noKeyText: "Open this page by scanning the QR code shown in Streamdeck: Settings → Phone.",
+    connected: "Connected", disconnected: "Disconnected", failed: "Action failed",
+  },
+  fr: {
+    connecting: "Connexion…", connectingText: "Recherche de Streamdeck sur le PC.",
+    lost: "Connexion perdue", lostText: "Reconnexion… Vérifiez que le PC est allumé, que Streamdeck est ouvert et que le téléphone y est toujours relié (Wi-Fi, partage de connexion ou câble USB).",
+    denied: "Accès refusé", deniedText: "Ce QR code n'est plus valable. Dans Streamdeck sur le PC : Réglages → Téléphone, puis scannez de nouveau le QR code.",
+    noKey: "Scannez le QR code", noKeyText: "Ouvrez cette page en scannant le QR code affiché dans Streamdeck : Réglages → Téléphone.",
+    connected: "Connecté", disconnected: "Déconnecté", failed: "Échec de l'action",
+  },
+};
+let lang = (navigator.language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
+const t = (k) => (T[lang] || T.en)[k];
+
+const KIND_ICON = { folder: "folder", script: "terminal", alarm: "alarm", app: "rocket", obs: "broadcast", sound: "music" };
+const $ = (id) => document.getElementById(id);
+let state = null;          // dernière page reçue
+let stack = [];            // pages ouvertes sur le téléphone : [{id, name}]
+let version = -1;
+let online = false;
+let denied = false;
+let loading = false;
+
+function api(path, params = {}, method = "GET") {
+  const q = new URLSearchParams({ ...params, k: KEY });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  return fetch(`${path}?${q}`, { method, signal: ctrl.signal, cache: "no-store" })
+    .then(async (r) => {
+      if (r.status === 403) { denied = true; throw new Error("denied"); }
+      if (!r.ok) throw new Error(String(r.status));
+      return r.json();
+    })
+    .finally(() => clearTimeout(timer));
+}
+const asset = (path) => `${path}?k=${encodeURIComponent(KEY)}`;
+
+function setOnline(on) {
+  online = on;
+  $("dot").className = on ? "on" : "off";
+  $("dot").title = on ? t("connected") : t("disconnected");
+  if (denied) return overlay("denied", "deniedText", false);
+  if (on) return overlay(null);
+  overlay(state ? "lost" : "connecting", state ? "lostText" : "connectingText", true);
+}
+
+function overlay(title, text, spin) {
+  if (!title) return $("overlay").classList.remove("show");
+  $("ov-title").textContent = t(title);
+  $("ov-text").textContent = t(text);
+  $("spin").style.display = spin ? "" : "none";
+  $("overlay").classList.add("show");
+}
+
+let toastTimer;
+function toast(msg) {
+  $("toast").textContent = msg;
+  $("toast").classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $("toast").classList.remove("show"), 3500);
+}
+
+// --- Chargement d'une page --------------------------------------------------
+
+async function load(pageId) {
+  loading = true;
+  try {
+    const s = await api("/api/state", pageId != null ? { page: pageId } : {});
+    lang = s.lang === "fr" ? "fr" : "en";
+    document.documentElement.lang = lang;
+    // Autre profil, ou page supprimée sur le PC : retour à l'accueil.
+    if (!stack.length || stack[0].id !== s.root) stack = [{ id: s.root, name: s.name }];
+    else if (s.page !== stack[stack.length - 1].id) {
+      const i = stack.findIndex((p) => p.id === s.page);
+      stack = i >= 0 ? stack.slice(0, i + 1) : [stack[0]];
+    }
+    stack[stack.length - 1].name = s.name;
+    state = s;
+    version = s.v;
+    render();
+    setOnline(true);
+  } finally {
+    loading = false;
+  }
+}
+
+function current() { return stack.length ? stack[stack.length - 1].id : null; }
+
+function go(newStack) {
+  stack = newStack;
+  load(current()).catch(() => setOnline(false));
+}
+
+// --- Affichage -----------------------------------------------------------------
+
+function render() {
+  renderCrumbs();
+  const grid = $("grid");
+  grid.innerHTML = "";
+  if (!state) return;
+  const byCell = new Map(state.keys.map((k) => [`${k.r}:${k.c}`, k]));
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      grid.appendChild(keyElement(byCell.get(`${r}:${c}`)));
+    }
+  }
+  layout();
+}
+
+function renderCrumbs() {
+  const el = $("crumbs");
+  el.innerHTML = "";
+  let shown = stack.map((p, i) => ({ ...p, i }));
+  if (shown.length > 3) shown = [shown[0], { name: "…", i: -1 }, ...shown.slice(-2)];
+  shown.forEach((p, n) => {
+    if (n) {
+      const s = document.createElement("span");
+      s.className = "sep"; s.textContent = "›";
+      el.appendChild(s);
+    }
+    const b = document.createElement("span");
+    b.className = "crumb" + (p.i === stack.length - 1 ? " current" : "");
+    b.textContent = p.name;
+    if (p.i >= 0 && p.i < stack.length - 1) b.onclick = () => go(stack.slice(0, p.i + 1));
+    el.appendChild(b);
+  });
+}
+
+function img(src, cls) {
+  const i = document.createElement("img");
+  i.src = src; i.className = cls; i.alt = ""; i.draggable = false;
+  return i;
+}
+
+function keyElement(k) {
+  const el = document.createElement("div");
+  el.className = "key";
+  if (!k) { el.classList.add("empty"); return el; }
+  el.classList.add("live");
+  if (k.k === "home" || k.k === "back") {
+    el.classList.add("system", k.k);
+    el.appendChild(img(asset(k.k === "home" ? "/ui/home.svg" : "/ui/corner-up-left.svg"), "icon"));
+    el.onclick = () => { feedback(el); go(k.k === "home" ? [stack[0]] : stack.slice(0, Math.max(1, stack.length - 1))); };
+    return el;
+  }
+  el.style.background = k.bg;
+  if (k.armed) el.classList.add("armed");
+  if (k.photo) {
+    el.classList.add("has-photo");
+    el.appendChild(img(asset("/img/" + encodeURIComponent(k.photo)), "photo"));
+  } else if (k.iconImg) {
+    el.appendChild(img(asset("/img/" + encodeURIComponent(k.iconImg)), "icon"));
+  } else if (k.icon) {
+    el.appendChild(img(asset("/key/" + k.icon + ".svg"), "icon"));
+  } else if (KIND_ICON[k.k]) {
+    el.appendChild(img(asset("/ui/" + KIND_ICON[k.k] + ".svg"), "icon kind"));
+  }
+  if (k.l) {
+    el.classList.add("has-label");
+    const l = document.createElement("div");
+    l.className = "label"; l.textContent = k.l;
+    el.appendChild(l);
+  }
+  el.onclick = () => press(k, el);
+  return el;
+}
+
+// Touches les plus grandes possible dans la place disponible, toujours carrées.
+function layout() {
+  if (!state) return;
+  const main = document.querySelector("main");
+  const W = main.clientWidth, H = main.clientHeight;
+  const pad = 10;
+  const gap = state.cols > 6 || state.rows > 5 ? 6 : 10;
+  const size = Math.max(24, Math.floor(Math.min(
+    (W - 2 * pad - (state.cols - 1) * gap) / state.cols,
+    (H - 2 * pad - (state.rows - 1) * gap) / state.rows,
+    180)));
+  const grid = $("grid");
+  grid.style.setProperty("--gap", gap + "px");
+  grid.style.gridTemplateColumns = `repeat(${state.cols}, ${size}px)`;
+  grid.style.gridTemplateRows = `repeat(${state.rows}, ${size}px)`;
+  const gw = state.cols * size + (state.cols - 1) * gap;
+  const gh = state.rows * size + (state.rows - 1) * gap;
+  grid.style.left = Math.round((W - gw) / 2) + "px";
+  grid.style.top = Math.round((H - gh) / 2) + "px";
+  grid.style.setProperty("--icon", Math.round(size * 0.38) + "px");
+  grid.style.setProperty("--label", Math.max(10, Math.min(15, Math.round(size * 0.14))) + "px");
+  for (const k of grid.children) {
+    k.classList.toggle("tiny", size < 48);
+    const label = k.querySelector(".label");
+    if (label) label.style.display = size < 48 ? "none" : "";
+    if (size < 48) k.classList.remove("has-label");
+  }
+}
+
+// --- Actions ---------------------------------------------------------------------
+
+function feedback(el) {
+  if (navigator.vibrate) navigator.vibrate(12);
+  el.classList.add("pressed");
+  setTimeout(() => el.classList.remove("pressed"), 120);
+  keepAwake();
+}
+
+async function press(k, el) {
+  feedback(el);
+  if (k.k === "folder" && k.child) return go([...stack, { id: k.child, name: k.l }]);
+  try {
+    const r = await api("/api/press", { page: current(), row: k.r, col: k.c }, "POST");
+    if (r.open) return go([...stack, { id: r.open, name: k.l }]);
+    if (r.reload) return go([stack[0]]);
+    if (!r.ok) toast(r.error || t("failed"));
+  } catch (e) {
+    if (denied) return setOnline(false);
+    toast(t("disconnected"));
+    setOnline(false);
+  }
+}
+
+$("stop").onclick = () => {
+  feedback($("stop"));
+  api("/api/stop", {}, "POST").catch(() => setOnline(false));
+};
+
+$("full").onclick = () => {
+  feedback($("full"));
+  const d = document;
+  if (d.fullscreenElement) d.exitFullscreen?.();
+  else d.documentElement.requestFullscreen?.({ navigationUI: "hide" }).catch(() => {});
+};
+
+// Écran toujours allumé : Wake Lock si le navigateur l'autorise, sinon une vidéo muette en boucle.
+let wakeLock = null;
+async function keepAwake() {
+  if (document.visibilityState !== "visible") return;
+  try {
+    if ("wakeLock" in navigator && window.isSecureContext) {
+      if (!wakeLock) {
+        wakeLock = await navigator.wakeLock.request("screen");
+        wakeLock.addEventListener("release", () => { wakeLock = null; });
+      }
+      return;
+    }
+  } catch (_) { /* repli sur la vidéo */ }
+  const v = $("awake");
+  if (v.paused) v.play().catch(() => {});
+}
+
+// --- Mise à jour en direct ----------------------------------------------------
+
+async function poll() {
+  if (document.visibilityState === "visible" && !loading && !denied) {
+    try {
+      const r = await api("/api/version");
+      if (!online || r.v !== version) await load(current());
+      else setOnline(true);
+    } catch (e) {
+      setOnline(false);
+    }
+  }
+  setTimeout(poll, online ? 1000 : 1500);
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") { keepAwake(); }
+});
+window.addEventListener("resize", layout);
+window.addEventListener("orientationchange", () => setTimeout(layout, 200));
+
+if (!KEY) {
+  overlay("noKey", "noKeyText", false);
+  $("dot").className = "off";
+} else {
+  setOnline(false);
+  load(null).catch(() => setOnline(false)).finally(poll);
+}
+</script>
+</body>
+</html>

@@ -7,6 +7,25 @@ use std::path::Path;
 #[folder = "ui/icons/keys/"]
 struct EmbeddedKeyIcons;
 
+/// Icônes de l'interface (accueil, retour, type de touche…), pour la page du téléphone.
+#[derive(RustEmbed)]
+#[folder = "ui/icons/ui/"]
+struct EmbeddedUiIcons;
+
+/// SVG d'une icône de touche du catalogue (identifiant actuel ou ancien).
+pub fn key_icon_svg(id: &str) -> Option<Vec<u8>> {
+    let id = canonical_icon_id(id)?;
+    EmbeddedKeyIcons::get(&format!("{id}.svg")).map(|f| f.data.into_owned())
+}
+
+/// SVG d'une icône de l'interface (`home`, `folder`…).
+pub fn ui_icon_svg(name: &str) -> Option<Vec<u8>> {
+    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return None;
+    }
+    EmbeddedUiIcons::get(&format!("{name}.svg")).map(|f| f.data.into_owned())
+}
+
 /// Catalogue affiché dans le sélecteur, dans cet ordre (regroupé par thème).
 /// L'identifiant est le nom du fichier `ui/icons/keys/<id>.svg`.
 pub const ICON_IDS: &[&str] = &[

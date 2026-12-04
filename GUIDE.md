@@ -69,6 +69,36 @@ Dans OBS (version 28 ou plus) : **Outils → Paramètres du serveur WebSocket �
 serveur WebSocket**. Recopiez le port et le mot de passe dans Réglages → **OBS**, puis
 **Tester la connexion**. L'éditeur de touche OBS propose alors vos scènes et sources.
 
+## Utiliser son téléphone
+
+Le téléphone affiche vos touches et les déclenche sur le PC : les sons sortent du PC.
+Rien à installer sur le téléphone, son navigateur suffit.
+
+1. Réglages → **Téléphone** : activez **Télécommande téléphone**.
+2. La première fois, Windows demande si Streamdeck peut utiliser le réseau : cochez aussi
+   **réseaux publics** (le partage de connexion et le câble USB comptent comme publics), puis
+   **Autoriser**.
+3. Reliez le téléphone au PC, au choix :
+   - **même Wi-Fi** (ou PC branché en câble sur la même box) ;
+   - **partage de connexion du téléphone** : activez le point d'accès sur le téléphone et
+     connectez le PC à ce Wi-Fi. Pas besoin d'Internet ni de box ;
+   - **câble USB** (Android) : branchez le téléphone, puis Paramètres du téléphone →
+     Réseau / Connexions → Partage de connexion → **Partage de connexion USB**.
+4. Scannez le QR code avec l'appareil photo du téléphone : les touches s'ouvrent.
+   S'il y a plusieurs connexions, choisissez dans la liste celle qu'utilise le téléphone.
+
+Sur le téléphone : touchez le chemin en haut pour remonter dans les dossiers, ■ arrête les
+sons, ⛶ passe en plein écran. Tournez le téléphone en paysage pour de plus grandes touches.
+Les changements faits sur le PC apparaissent tout seuls.
+
+- **Révoquer** (Réglages → Téléphone) change la clé secrète : les téléphones qui ont scanné
+  l'ancien QR code n'ont plus accès.
+- Avec le partage de connexion, Windows peut se servir du forfait du téléphone pour ses
+  mises à jour : Paramètres Windows → Réseau et Internet → ce Wi-Fi (ou cette connexion
+  Ethernet pour le câble USB) → **Connexion limitée**. Streamdeck, lui, ne consomme pas de
+  données mobiles : tout reste entre le téléphone et le PC.
+- Si l'adresse du PC change (autre réseau, câble rebranché), rescannez le QR code.
+
 ## Sauvegarde
 
 Réglages → **Profils et sauvegarde**, partie Sauvegarde :
@@ -97,4 +127,6 @@ On y trouve `soundboard.db` (touches et réglages), `assets/sounds`, `assets/ima
 | « Depuis une adresse web » échoue | Mettre yt-dlp à jour : Réglages → Sons et images |
 | Une touche Application n'ouvre rien | L'appli a été désinstallée ou déplacée : rechoisissez-la |
 | OBS ne répond pas | OBS doit être ouvert, avec le serveur WebSocket activé |
+| Le téléphone affiche « Connexion perdue » | PC allumé, Streamdeck ouvert, téléphone toujours relié au PC ; autoriser Streamdeck dans le pare-feu Windows (réseaux publics compris) ; sur un Wi-Fi d'hôtel ou public, utiliser le partage de connexion du téléphone
+| Le téléphone affiche « Accès refusé » | Le QR code a été révoqué : rescannez celui de Réglages → Téléphone
 | « Windows a protégé votre ordinateur » | Le programme n'est pas signé : « Informations complémentaires » → « Exécuter quand même » |

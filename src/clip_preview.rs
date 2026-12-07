@@ -1,5 +1,5 @@
 use anyhow::{bail, Context, Result};
-use crate::external_tools::{configure_subprocess, resolve_ffmpeg, resolve_ffprobe};
+use crate::external_tools::{configure_subprocess, media_duration_secs, resolve_ffmpeg};
 use crate::paths::AppPaths;
 use rodio::{Decoder, Source};
 use std::fs::File;
@@ -16,8 +16,8 @@ pub struct ClipSourceInfo {
 }
 
 pub fn analyze_clip_source(paths: &AppPaths, path: &Path) -> Result<ClipSourceInfo> {
-    let ffprobe = resolve_ffprobe(&paths.base);
-    if let Ok(info) = analyze_clip_file(path, ffprobe.as_deref()) {
+    let ffmpeg = resolve_ffmpeg(&paths.base);
+    if let Ok(info) = analyze_clip_file(path, ffmpeg.as_deref()) {
         if info.duration_secs > 0.0 {
             return Ok(info);
         }
@@ -42,7 +42,7 @@ pub fn analyze_clip_source(paths: &AppPaths, path: &Path) -> Result<ClipSourceIn
         configure_subprocess(&mut cmd);
         let status = cmd.status().context("ffmpeg analyse")?;
         if status.success() && wav.exists() {
-            let info = analyze_clip_file(&wav, ffprobe.as_deref())?;
+            let info = analyze_clip_file(&wav, Some(&ffmpeg))?;
             let _ = std::fs::remove_file(&wav);
             if info.duration_secs > 0.0 {
                 return Ok(info);
@@ -54,7 +54,7 @@ pub fn analyze_clip_source(paths: &AppPaths, path: &Path) -> Result<ClipSourceIn
     )
 }
 
-fn analyze_clip_file(path: &Path, ffprobe: Option<&Path>) -> Result<ClipSourceInfo> {
+fn analyze_clip_file(path: &Path, ffmpeg: Option<&Path>) -> Result<ClipSourceInfo> {
     let file = File::open(path).with_context(|| format!("ouverture {}", path.display()))?;
     let source = Decoder::new(BufReader::new(file)).context(crate::i18n::tr("audio decoding", "décodage audio"))?;
     let mut duration_secs = source
@@ -64,8 +64,8 @@ fn analyze_clip_file(path: &Path, ffprobe: Option<&Path>) -> Result<ClipSourceIn
         .unwrap_or_else(|| probe_duration_fallback(path).unwrap_or(0.0));
 
     if duration_secs <= 0.0 {
-        if let Some(probe) = ffprobe {
-            if let Ok(d) = probe_media_duration(probe, path) {
+        if let (Some(ffmpeg), Some(p)) = (ffmpeg, path.to_str()) {
+            if let Ok(d) = media_duration_secs(ffmpeg, p) {
                 duration_secs = d;
             }
         }
@@ -112,29 +112,6 @@ fn analyze_clip_file(path: &Path, ffprobe: Option<&Path>) -> Result<ClipSourceIn
         duration_secs,
         peaks,
     })
-}
-
-pub fn probe_media_duration(ffprobe: &Path, source: &Path) -> Result<f64> {
-    let mut cmd = Command::new(ffprobe);
-    cmd.args([
-        "-hide_banner",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        source.to_str().context("chemin media")?,
-    ]);
-    configure_subprocess(&mut cmd);
-    let output = cmd.output().context("ffprobe")?;
-    if !output.status.success() {
-        bail!(crate::i18n::tr("ffprobe failed", "ffprobe a échoué"));
-    }
-    let line = String::from_utf8_lossy(&output.stdout);
-    line.trim()
-        .parse::<f64>()
-        .context(crate::i18n::tr("invalid ffprobe duration", "durée ffprobe invalide"))
 }
 
 fn probe_duration_fallback(path: &Path) -> Option<f64> {

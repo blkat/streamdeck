@@ -154,6 +154,12 @@ pub struct AlarmFireTracker {
 
 
 
+impl Default for AlarmFireTracker {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AlarmFireTracker {
 
     pub fn new() -> Self {
@@ -235,7 +241,6 @@ impl AlarmFireTracker {
 
 
 #[cfg(test)]
-
 mod tests {
 
     use super::*;

@@ -130,7 +130,7 @@ impl Application {
             self.ui.get_url_range_start(),
             self.ui.get_url_range_end(),
         );
-        self.audio.lock().unwrap().play_file_segment(
+        self.audio().play_file_segment(
             path.as_path(),
             start,
             end,
@@ -209,7 +209,7 @@ impl Application {
             self.ui.get_clip_range_start(),
             self.ui.get_clip_range_end(),
         );
-        self.audio.lock().unwrap().play_file_segment(
+        self.audio().play_file_segment(
             PathBuf::from(path.as_str()).as_path(),
             start,
             end,

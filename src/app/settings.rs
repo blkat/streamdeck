@@ -52,7 +52,7 @@ impl Application {
         self.apply_remote_settings()?;
 
         let pol = crate::db::AudioPolicy::from_setting(&policy);
-        self.audio.lock().unwrap().set_policy(pol, max_ch);
+        self.audio().set_policy(pol, max_ch);
         self.save_output_device_setting()?;
         self.save_second_output_setting()?;
         self.apply_grid_settings()?;
@@ -349,15 +349,15 @@ impl Application {
     pub(super) fn save_shell_path_settings(&self) -> Result<()> {
         self.repo.set_setting(
             "shell_path_powershell",
-            &self.ui.get_settings_shell_powershell().to_string(),
+            self.ui.get_settings_shell_powershell().as_ref(),
         )?;
         self.repo
-            .set_setting("shell_path_cmd", &self.ui.get_settings_shell_cmd().to_string())?;
+            .set_setting("shell_path_cmd", self.ui.get_settings_shell_cmd().as_ref())?;
         self.repo
-            .set_setting("shell_path_bash", &self.ui.get_settings_shell_bash().to_string())?;
+            .set_setting("shell_path_bash", self.ui.get_settings_shell_bash().as_ref())?;
         self.repo.set_setting(
             "shell_path_python",
-            &self.ui.get_settings_shell_python().to_string(),
+            self.ui.get_settings_shell_python().as_ref(),
         )?;
         Ok(())
     }

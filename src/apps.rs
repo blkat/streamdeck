@@ -506,11 +506,10 @@ mod win {
         if let Some(path) = &path {
             let stem = exe_stem(path);
             let generic = ["explorer", "applicationframehost", "svchost", "cmd", "conhost", "java", "javaw", "python", "pythonw"];
-            if stem.len() >= 4 && !generic.contains(&stem.as_str()) && !id.name.is_empty() {
-                if id.exe.is_none() && (id.name == stem || id.name.starts_with(&stem) || id.name.ends_with(&stem)) {
+            if stem.len() >= 4 && !generic.contains(&stem.as_str()) && !id.name.is_empty()
+                && id.exe.is_none() && (id.name == stem || id.name.starts_with(&stem) || id.name.ends_with(&stem)) {
                     return true;
                 }
-            }
         }
         false
     }

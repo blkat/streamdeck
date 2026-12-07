@@ -117,7 +117,7 @@ impl Application {
     pub(super) fn dismiss_alarm_popup(&self) {
         self.ui.set_show_alarm_popup(false);
         self.apply_always_on_top_setting();
-        self.audio.lock().unwrap().stop_all();
+        self.audio().stop_all();
     }
 
     pub(super) fn test_alarm_from_editor(&self) -> Result<()> {

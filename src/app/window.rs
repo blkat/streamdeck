@@ -179,7 +179,7 @@ impl Application {
                 return;
             };
             #[cfg(windows)]
-            apply_windows_rounded_corners(&ui.window());
+            apply_windows_rounded_corners(ui.window());
         });
     }
 

@@ -69,7 +69,7 @@ impl Application {
             return Ok(());
         }
         self.discard_capture_file();
-        let source = CaptureSource::from_setting(&self.ui.get_capture_source().to_string());
+        let source = CaptureSource::from_setting(self.ui.get_capture_source().as_ref());
         if source == CaptureSource::SystemLoopback && !CaptureSource::loopback_available() {
             self.show_error(crate::i18n::tr(
                 "PC output capture is not available on this system",
@@ -202,8 +202,8 @@ impl Application {
         if elapsed < min_ms {
             self.reset_capture_ui();
             self.set_status(SharedString::from(crate::i18n::tr(
-                &format!("Too short (min. {} s) — try again", (min_ms + 999) / 1000),
-                &format!("Trop court (min. {} s) — recommencez", (min_ms + 999) / 1000),
+                &format!("Too short (min. {} s) — try again", min_ms.div_ceil(1000)),
+                &format!("Trop court (min. {} s) — recommencez", min_ms.div_ceil(1000)),
             )));
             return Ok(());
         }

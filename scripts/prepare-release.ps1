@@ -40,7 +40,7 @@ New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 Copy-Item $ReleaseExe (Join-Path $Stage "sd-rs.exe")
 Set-Content -LiteralPath (Join-Path $Stage "VERSION.txt") -Value $Version -Encoding UTF8
 
-foreach ($tool in @("tools\ffmpeg\ffmpeg.exe", "tools\ffmpeg\ffprobe.exe", "tools\yt-dlp\yt-dlp.exe")) {
+foreach ($tool in @("tools\ffmpeg\ffmpeg.exe", "tools\yt-dlp\yt-dlp.exe")) {
     $src = Join-Path $Root $tool
     if (Test-Path $src) {
         $dest = Join-Path $Stage $tool
@@ -50,6 +50,13 @@ foreach ($tool in @("tools\ffmpeg\ffmpeg.exe", "tools\ffmpeg\ffprobe.exe", "tool
     } else {
         Write-Warning "MANQUANT : $tool (voir README.md)"
     }
+}
+# Licence de ffmpeg (GPL v3) et version exacte livrée, à côté du programme
+$FfmpegExe = Join-Path $Stage "tools\ffmpeg\ffmpeg.exe"
+if (Test-Path $FfmpegExe) {
+    Copy-Item (Join-Path $Root "docs\ffmpeg-LICENSE-GPL-3.0.txt") (Join-Path $Stage "tools\ffmpeg\LICENSE.txt")
+    (& $FfmpegExe -hide_banner -version | Select-Object -First 1) |
+        Set-Content -LiteralPath (Join-Path $Stage "tools\ffmpeg\VERSION.txt") -Encoding UTF8
 }
 foreach ($f in @("GUIDE.md", "THIRD_PARTY.md")) {
     $src = Join-Path $Root $f

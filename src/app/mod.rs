@@ -144,8 +144,8 @@ pub struct Application {
 }
 
 pub fn run() -> Result<()> {
-    init_logging();
     let paths = AppPaths::discover()?;
+    init_logging(&paths.logs);
     let repo = init_database(&paths)?;
     // Profil actif mémorisé (deck racine), sinon le premier.
     let root_id = repo
@@ -180,6 +180,8 @@ pub fn run() -> Result<()> {
         global_vol,
         &output_device,
     )?;
+    // Le moteur reste sur le thread de l'interface ; le type partagé (Arc) sert aux tests et aux aperçus.
+    #[allow(clippy::arc_with_non_send_sync)]
     let audio = Arc::new(Mutex::new(engine));
     let pipeline = SoundPipeline::new(paths.clone(), lufs);
 
@@ -260,7 +262,7 @@ pub fn run() -> Result<()> {
     app.apply_always_on_top_setting();
     app.apply_native_window_chrome();
     #[cfg(windows)]
-    apply_windows_rounded_corners(&app.ui.window());
+    apply_windows_rounded_corners(app.ui.window());
     if let Some(w) = output_warning {
         app.show_error(crate::i18n::tr(
             &format!("Audio output: {w}"),
@@ -273,10 +275,58 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-fn init_logging() {
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter("streamdeck=info")
+/// Combien de jours de journaux garder dans le dossier `logs`.
+const LOG_DAYS_KEPT: u64 = 14;
+
+/// Journal à l'écran (développement) et dans `logs/streamdeck-AAAA-MM-JJ.log` : la version
+/// distribuée n'a pas de console, le fichier est la seule trace d'un problème chez l'utilisateur.
+/// Un plantage y est aussi noté.
+fn init_logging(logs: &std::path::Path) {
+    use tracing_subscriber::prelude::*;
+    let _ = std::fs::create_dir_all(logs);
+    prune_old_logs(logs);
+    let name = format!("streamdeck-{}.log", chrono::Local::now().format("%Y-%m-%d"));
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(logs.join(name))
+        .ok()
+        .map(|f| {
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(std::sync::Mutex::new(f))
+        });
+    let _ = tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::new("streamdeck=info"))
+        .with(tracing_subscriber::fmt::layer())
+        .with(file)
         .try_init();
+
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("plantage : {info}");
+        default_hook(info);
+    }));
+    tracing::info!("Streamdeck {} démarré", env!("CARGO_PKG_VERSION"));
+}
+
+fn prune_old_logs(logs: &std::path::Path) {
+    let max_age = Duration::from_secs(LOG_DAYS_KEPT * 24 * 3600);
+    let Ok(entries) = std::fs::read_dir(logs) else { return };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let is_log = path.extension().is_some_and(|e| e == "log")
+            || path.extension().is_some_and(|e| e == "txt");
+        let old = entry
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > max_age);
+        if is_log && old {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn folder_page_name(label: &str) -> String {
@@ -304,11 +354,10 @@ fn slugify_page_name(name: &str) -> String {
     for c in lower.chars() {
         if c.is_ascii_alphanumeric() {
             out.push(c);
-        } else if c == ' ' || c == '-' || c == '_' {
-            if !out.ends_with('_') && !out.is_empty() {
+        } else if (c == ' ' || c == '-' || c == '_')
+            && !out.ends_with('_') && !out.is_empty() {
                 out.push('_');
             }
-        }
     }
     let trimmed = out.trim_matches('_');
     if trimmed.is_empty() {
@@ -332,6 +381,12 @@ impl Application {
     /// L'application en `Rc` (pour le travail en arrière-plan depuis une méthode `&self`).
     fn rc(&self) -> Option<Rc<Self>> {
         self.this.borrow().upgrade()
+    }
+
+    /// Moteur audio. Si une lecture a planté en le tenant, on reprend son état au lieu de
+    /// fermer toute l'application.
+    fn audio(&self) -> std::sync::MutexGuard<'_, crate::audio::AudioEngine> {
+        self.audio.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn refresh_grid(&self) -> Result<()> {
@@ -394,7 +449,7 @@ impl Application {
         fn poll<T: 'static>(
             rx: std::sync::mpsc::Receiver<Result<T>>,
             weak: std::rc::Weak<Application>,
-            done: Box<dyn FnOnce(&Rc<Application>, Result<T>)>,
+            done: Done<T>,
         ) {
             match rx.try_recv() {
                 Err(std::sync::mpsc::TryRecvError::Empty) => {
@@ -454,6 +509,9 @@ impl Application {
         self.ui.set_toast_error(false);
     }
 }
+
+/// Suite d'un travail en arrière-plan, exécutée sur le thread de l'interface.
+type Done<T> = Box<dyn FnOnce(&Rc<Application>, Result<T>)>;
 
 fn format_mm_ss(ms: u64) -> String {
     let total_sec = ms / 1000;

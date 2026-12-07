@@ -164,7 +164,7 @@ impl Application {
 
     pub(super) fn handle_volume(&self, v: f32) -> Result<()> {
         self.repo.set_setting("global_volume", &v.to_string())?;
-        self.audio.lock().unwrap().set_global_volume(v);
+        self.audio().set_global_volume(v);
         Ok(())
     }
 
@@ -221,7 +221,7 @@ impl Application {
         repeat: crate::audio::RepeatMode,
         opts: crate::audio::PlayOptions,
     ) -> Result<()> {
-        let outcome = self.audio.lock().unwrap().play_key(
+        let outcome = self.audio().play_key(
             &sound.file_path,
             sound.volume_linear,
             sound.loudness_gain_db,
@@ -234,7 +234,7 @@ impl Application {
             crate::audio::PlayOutcome::Started(total) => total,
             crate::audio::PlayOutcome::Stopped => {
                 // Mode « Arrêter » : la barre de lecture se vide si plus rien ne joue.
-                if !self.audio.lock().unwrap().is_playing() {
+                if !self.audio().is_playing() {
                     self.playback_timer.stop();
                     self.ui.set_now_playing(SharedString::new());
                     self.ui.set_playback_progress(0.0);
@@ -278,7 +278,7 @@ impl Application {
     }
 
     pub(super) fn stop_audio(&self) {
-        self.audio.lock().unwrap().stop_all();
+        self.audio().stop_all();
         self.playback_timer.stop();
         self.ui.set_now_playing(SharedString::new());
         self.ui.set_playback_progress(0.0);

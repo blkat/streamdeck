@@ -9,7 +9,7 @@ impl Application {
             return Ok(());
         };
         let page_id = self.nav.borrow().current();
-        let kind = SlotKind::from_str(self.ui.get_slot_editor_kind().as_str());
+        let kind = SlotKind::from_name(self.ui.get_slot_editor_kind().as_str());
         let label = self.ui.get_slot_editor_label().to_string();
         let existing = self
             .repo
@@ -123,7 +123,7 @@ impl Application {
             } else {
                 Some(icon_id)
             };
-            let hex = normalize_color_hex(&self.ui.get_slot_editor_color().to_string());
+            let hex = normalize_color_hex(self.ui.get_slot_editor_color().as_ref());
             ("color".to_string(), path, hex)
         };
 

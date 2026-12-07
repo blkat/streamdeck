@@ -157,8 +157,8 @@ pub fn build_grid_slots(
                 }
                 None => (
                     "".into(),
-                    "empty".into(),
-                    "".into(),
+                    "empty",
+                    "",
                     brush_from_hex_or_default(None, EMPTY_BTN),
                     false,
                     Image::default(),

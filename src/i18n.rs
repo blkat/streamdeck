@@ -235,7 +235,7 @@ mod tests {
                 rest = &rest[i + 5..];
                 let (text, end) = quoted(rest).expect("@tr non fermé");
                 rest = &rest[end..];
-                if !fr.get(&text).is_some_and(|t| !t.is_empty()) {
+                if fr.get(&text).is_none_or(|t| t.is_empty()) {
                     missing.push(format!("{}: {text}", path.file_name().unwrap().to_string_lossy()));
                 }
             }

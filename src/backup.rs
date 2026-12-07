@@ -499,7 +499,7 @@ fn slot_from_export(
     sounds: &HashMap<i64, i64>,
     images: &HashMap<String, String>,
 ) -> Slot {
-    let kind = SlotKind::from_str(&s.kind);
+    let kind = SlotKind::from_name(&s.kind);
     let image_path = if uses_image_file(s) {
         s.image.as_ref().map(|f| images.get(f).cloned().unwrap_or_else(|| f.clone()))
     } else {

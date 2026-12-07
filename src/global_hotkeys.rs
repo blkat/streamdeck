@@ -105,10 +105,13 @@ pub fn scan_code(key_code: &str) -> Option<u32> {
 }
 
 /// Fil de raccourcis globaux. Le déposer désenregistre tout.
+/// Raccourcis à enregistrer, transmis au thread qui les écoute.
+type PendingBindings = Arc<Mutex<Option<(Modifiers, Vec<Binding>)>>>;
+
 pub struct GlobalHotkeys {
     #[allow(dead_code)]
     thread_id: u32,
-    pending: Arc<Mutex<Option<(Modifiers, Vec<Binding>)>>>,
+    pending: PendingBindings,
     /// Raccourcis déclenchés (id).
     pub triggered: Receiver<i32>,
     /// Après chaque mise à jour : nombre de raccourcis refusés (déjà pris ailleurs).
@@ -121,7 +124,7 @@ impl GlobalHotkeys {
         let (tx_hit, rx_hit) = channel::<i32>();
         let (tx_fail, rx_fail) = channel::<usize>();
         let (tx_id, rx_id) = channel::<u32>();
-        let pending: Arc<Mutex<Option<(Modifiers, Vec<Binding>)>>> = Arc::new(Mutex::new(None));
+        let pending: PendingBindings = Arc::new(Mutex::new(None));
         let pending_t = pending.clone();
         std::thread::Builder::new()
             .name("global-hotkeys".into())
@@ -161,7 +164,7 @@ impl Drop for GlobalHotkeys {
 
 #[cfg(windows)]
 fn hotkey_thread(
-    pending: Arc<Mutex<Option<(Modifiers, Vec<Binding>)>>>,
+    pending: PendingBindings,
     tx_hit: Sender<i32>,
     tx_fail: Sender<usize>,
     tx_id: Sender<u32>,
@@ -216,7 +219,7 @@ fn hotkey_thread(
 #[cfg(not(windows))]
 #[allow(dead_code)]
 fn hotkey_thread(
-    _: Arc<Mutex<Option<(Modifiers, Vec<Binding>)>>>,
+    _: PendingBindings,
     _: Sender<i32>,
     _: Sender<usize>,
     _: Sender<u32>,

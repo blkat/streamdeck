@@ -340,14 +340,14 @@ impl DbRepository {
     }
 
     pub fn root_page_id(&self) -> Result<i64> {
-        Ok(self
+        self
             .conn
             .query_row(
                 "SELECT id FROM pages WHERE parent_id IS NULL ORDER BY id LIMIT 1",
                 [],
                 |r| r.get(0),
             )
-            .context("root page")?)
+            .context("root page")
     }
 
     pub fn get_page(&self, id: i64) -> Result<Page> {
@@ -448,7 +448,7 @@ impl DbRepository {
             page_id: r.get(0)?,
             row: r.get(1)?,
             col: r.get(2)?,
-            kind: SlotKind::from_str(&r.get::<_, String>(3)?),
+            kind: SlotKind::from_name(&r.get::<_, String>(3)?),
             label: r.get(4)?,
             image_path: r.get(5)?,
             sound_id: r.get(6)?,
@@ -484,9 +484,9 @@ impl DbRepository {
             Self::SLOT_SELECT
         ))?;
         let rows = stmt.query_map(params![page_id], Self::map_slot)?;
-        Ok(rows
+        rows
             .collect::<std::result::Result<Vec<_>, _>>()
-            .context("list slots")?)
+            .context("list slots")
     }
 
     pub fn list_alarm_slots(&self) -> Result<Vec<Slot>> {
@@ -498,9 +498,9 @@ impl DbRepository {
             Self::SLOT_SELECT
         ))?;
         let rows = stmt.query_map([], Self::map_slot)?;
-        Ok(rows
+        rows
             .collect::<std::result::Result<Vec<_>, _>>()
-            .context("list alarm slots")?)
+            .context("list alarm slots")
     }
 
     pub fn upsert_slot(&self, slot: &Slot) -> Result<()> {
@@ -626,9 +626,9 @@ impl DbRepository {
                 source_kind: r.get(7)?,
             })
         })?;
-        Ok(rows
+        rows
             .collect::<std::result::Result<Vec<_>, _>>()
-            .context("list sounds")?)
+            .context("list sounds")
     }
 
     pub fn insert_sound(&self, sound: &Sound) -> Result<i64> {

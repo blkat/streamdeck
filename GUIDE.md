@@ -130,3 +130,4 @@ On y trouve `soundboard.db` (touches et réglages), `assets/sounds`, `assets/ima
 | Le téléphone affiche « Connexion perdue » | PC allumé, Streamdeck ouvert, téléphone toujours relié au PC ; autoriser Streamdeck dans le pare-feu Windows (réseaux publics compris) ; sur un Wi-Fi d'hôtel ou public, utiliser le partage de connexion du téléphone
 | Le téléphone affiche « Accès refusé » | Le QR code a été révoqué : rescannez celui de Réglages → Téléphone
 | « Windows a protégé votre ordinateur » | Le programme n'est pas signé : « Informations complémentaires » → « Exécuter quand même » |
+| Signaler un problème | Joindre le fichier du jour du dossier `logs` (Réglages → Profils et sauvegarde → ouvrir le dossier des données) : il note ce que fait l'appli et les erreurs. Les 14 derniers jours sont gardés

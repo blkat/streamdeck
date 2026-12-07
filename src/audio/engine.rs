@@ -407,7 +407,7 @@ impl AudioEngine {
     }
 
     pub fn stop_all(&self) {
-        let mut sinks = self.sinks.lock().unwrap();
+        let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
         for s in sinks.drain(..) {
             s.stop();
         }
@@ -431,6 +431,7 @@ impl AudioEngine {
     }
 
     /// Joue le son d'une touche (`tag`), en tenant compte de son comportement au rappui.
+    #[allow(clippy::too_many_arguments)]
     pub fn play_key(
         &self,
         file_path: &str,
@@ -442,7 +443,7 @@ impl AudioEngine {
         opts: PlayOptions,
     ) -> Result<PlayOutcome> {
         {
-            let mut sinks = self.sinks.lock().unwrap();
+            let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
             Self::prune_finished(&mut sinks);
             let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
             if plan_playback(&tags, tag, repeat, &self.policy, self.max_channels).is_none() {
@@ -466,7 +467,7 @@ impl AudioEngine {
         let base_volume = effective_volume(1.0, sound_vol, loudness_gain_db, slot_vol);
         let vol = (self.global_volume * base_volume).clamp(0.0, 2.0);
 
-        let mut sinks = self.sinks.lock().unwrap();
+        let mut sinks = self.sinks.lock().unwrap_or_else(|e| e.into_inner());
         Self::prune_finished(&mut sinks);
         let tags: Vec<Option<&str>> = sinks.iter().map(|s| s.tag.as_deref()).collect();
         let stop = plan_playback(&tags, tag, repeat, &self.policy, self.max_channels)
@@ -523,7 +524,7 @@ impl AudioEngine {
         let sink = Sink::try_new(&self.handle).context("create clip preview sink")?;
         sink.set_volume(self.global_volume);
         sink.append(clipped);
-        self.sinks.lock().unwrap().push(PlayingSink {
+        self.sinks.lock().unwrap_or_else(|e| e.into_inner()).push(PlayingSink {
             sink,
             mirror: None,
             base_volume: 1.0,

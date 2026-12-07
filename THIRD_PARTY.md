@@ -2,12 +2,14 @@
 
 Obligations de licence si redistribution avec les binaires de `tools/`.
 
-## ffmpeg / ffprobe
+## ffmpeg
 
-- https://ffmpeg.org/ · builds Windows : https://www.gyan.dev/ffmpeg/builds/
-- Licence : LGPL v2.1+ (certaines builds / codecs → GPL)
-
-Inclure dans le package : ce fichier, la licence du build, et la version exacte utilisée.
+- https://ffmpeg.org/ · build Windows « essentials » : https://www.gyan.dev/ffmpeg/builds/
+- Licence de ce build : **GPL v3** (compilé avec `--enable-gpl --enable-version3`).
+- Livré dans `tools/ffmpeg/` avec `LICENSE.txt` (texte de la GPL v3) et `VERSION.txt`
+  (version exacte). Code source : https://ffmpeg.org/download.html et
+  https://github.com/GyanD/codexffmpeg (build utilisé).
+- Streamdeck lance ffmpeg comme un programme séparé ; il n'est pas intégré au code.
 
 ## yt-dlp (optionnel)
 

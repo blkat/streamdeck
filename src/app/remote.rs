@@ -71,7 +71,7 @@ impl Application {
                     }
                     // Toutes les 2 s : connexions du PC et téléphones connectés.
                     tick = tick.wrapping_add(1);
-                    if tick % 50 == 0 && app.ui.get_show_settings() {
+                    if tick.is_multiple_of(50) && app.ui.get_show_settings() {
                         app.refresh_remote_status();
                     }
                 });

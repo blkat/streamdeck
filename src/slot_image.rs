@@ -392,6 +392,14 @@ pub fn list_slot_images(paths: &AppPaths) -> Result<Vec<String>> {
     Ok(names)
 }
 
+pub fn image_library_label(filename: &str) -> String {
+    filename
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(filename)
+        .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -477,12 +485,4 @@ mod tests {
         let adj = adjust_image_url_for_download(raw);
         assert!(adj.contains("fm=jpg"));
     }
-}
-
-pub fn image_library_label(filename: &str) -> String {
-    filename
-        .rsplit_once('.')
-        .map(|(s, _)| s)
-        .unwrap_or(filename)
-        .to_string()
 }

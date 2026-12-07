@@ -33,7 +33,6 @@ Mode d'emploi (livré avec l'appli) : [GUIDE.md](GUIDE.md).
 
    ```
    tools/ffmpeg/ffmpeg.exe     https://www.gyan.dev/ffmpeg/builds/ (ffmpeg-release-essentials.zip, dossier bin/)
-   tools/ffmpeg/ffprobe.exe
    tools/yt-dlp/yt-dlp.exe     https://github.com/yt-dlp/yt-dlp/releases
    ```
 
@@ -46,6 +45,9 @@ Mode d'emploi (livré avec l'appli) : [GUIDE.md](GUIDE.md).
 cargo run              # lance l'appli
 cargo test --release   # tests (dont : chaque texte de l'interface a sa traduction française)
 ```
+
+À chaque envoi sur GitHub, la même vérification (analyse du code et tests) tourne
+automatiquement : onglet **Actions** du dépôt (`.github/workflows/ci.yml`).
 
 En développement, les données (base, sons, images) restent à la racine du projet grâce au
 fichier `portable.txt` (non versionné). `scripts\reset-user-data.ps1` repart d'un deck vierge.

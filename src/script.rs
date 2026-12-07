@@ -13,7 +13,7 @@ pub enum ScriptShell {
 }
 
 impl ScriptShell {
-    pub fn from_str(s: &str) -> Self {
+    pub fn from_name(s: &str) -> Self {
         match s.trim().to_ascii_lowercase().as_str() {
             "cmd" | "batch" => ScriptShell::Cmd,
             "bash" | "sh" => ScriptShell::Bash,
@@ -82,7 +82,7 @@ pub fn run_slot_script(
     if path.exists() {
         let shell = shell
             .filter(|s| !s.trim().is_empty())
-            .map(ScriptShell::from_str)
+            .map(ScriptShell::from_name)
             .unwrap_or_else(|| infer_shell_from_path(path));
         return run_script_file(shell, path, paths);
     }
@@ -137,7 +137,7 @@ fn file_invocation(shell: ScriptShell, path: &Path, paths: &ShellPaths) -> Resul
 fn run_inline_command(cmd: &str, shell: Option<&str>, paths: &ShellPaths) -> Result<()> {
     let shell = shell
         .filter(|s| !s.trim().is_empty())
-        .map(ScriptShell::from_str)
+        .map(ScriptShell::from_name)
         .unwrap_or_else(ScriptShell::default_for_platform);
 
     match shell {
@@ -321,8 +321,8 @@ mod tests {
 
     #[test]
     fn shell_from_str() {
-        assert_eq!(ScriptShell::from_str("cmd"), ScriptShell::Cmd);
-        assert_eq!(ScriptShell::from_str("python"), ScriptShell::Python);
-        assert_eq!(ScriptShell::from_str("bash"), ScriptShell::Bash);
+        assert_eq!(ScriptShell::from_name("cmd"), ScriptShell::Cmd);
+        assert_eq!(ScriptShell::from_name("python"), ScriptShell::Python);
+        assert_eq!(ScriptShell::from_name("bash"), ScriptShell::Bash);
     }
 }

@@ -1,6 +1,6 @@
 use crate::db::Sound;
 use crate::external_tools::{
-    configure_subprocess, ffmpeg_location_dir, resolve_ffmpeg, resolve_ffprobe, resolve_yt_dlp,
+    configure_subprocess, ffmpeg_location_dir, media_duration_secs, resolve_ffmpeg, resolve_yt_dlp,
 };
 use crate::paths::AppPaths;
 use anyhow::{bail, Context, Result};
@@ -307,23 +307,8 @@ fn loudnorm_filter(ffmpeg: &Path, input_args: &[String], target_lufs: f32) -> St
     }
 }
 
-fn probe_duration_ms(base: &Path, ffmpeg: &Path, path: &Path) -> Result<i32> {
-    let probe = resolve_ffprobe(base)
-        .unwrap_or_else(|| ffmpeg.to_path_buf());
-    let mut cmd = Command::new(&probe);
-    cmd.args([
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        &path.display().to_string(),
-    ]);
-    configure_subprocess(&mut cmd);
-    let output = cmd.output().context("ffprobe duration")?;
-    let s = String::from_utf8_lossy(&output.stdout);
-    let sec: f64 = s.trim().parse().unwrap_or(0.0);
+fn probe_duration_ms(_base: &Path, ffmpeg: &Path, path: &Path) -> Result<i32> {
+    let sec = media_duration_secs(ffmpeg, &path.display().to_string()).unwrap_or(0.0);
     Ok((sec * 1000.0) as i32)
 }
 
@@ -356,7 +341,7 @@ pub struct UrlProbeInfo {
     pub title: Option<String>,
 }
 
-/// Durée et titre via yt-dlp, sinon ffprobe sur l’URL directe.
+/// Durée et titre via yt-dlp, sinon ffmpeg sur l’URL directe.
 pub fn probe_url_info(paths: &AppPaths, url: &str) -> Result<UrlProbeInfo> {
     let mut yt_dlp_err: Option<anyhow::Error> = None;
     if let Some(yt_dlp) = resolve_yt_dlp(&paths.base) {
@@ -365,8 +350,8 @@ pub fn probe_url_info(paths: &AppPaths, url: &str) -> Result<UrlProbeInfo> {
             Err(e) => yt_dlp_err = Some(e),
         }
     }
-    if let Some(ffprobe) = resolve_ffprobe(&paths.base) {
-        if let Ok(duration) = probe_duration_ffprobe(&ffprobe, url) {
+    if let Some(ffmpeg) = resolve_ffmpeg(&paths.base) {
+        if let Ok(duration) = media_duration_secs(&ffmpeg, url) {
             return Ok(UrlProbeInfo {
                 duration_secs: duration,
                 title: None,
@@ -374,16 +359,18 @@ pub fn probe_url_info(paths: &AppPaths, url: &str) -> Result<UrlProbeInfo> {
         }
     }
     if resolve_yt_dlp(&paths.base).is_none() && is_streaming_url(url) {
-        bail!(
-            "YouTube et sites similaires nécessitent yt-dlp. Placez yt-dlp.exe dans tools/yt-dlp/."
-        );
+        bail!(crate::i18n::tr(
+            "YouTube and similar sites need yt-dlp: put yt-dlp.exe in tools/yt-dlp/.",
+            "YouTube et sites similaires nécessitent yt-dlp : placez yt-dlp.exe dans tools/yt-dlp/.",
+        ));
     }
     if let Some(e) = yt_dlp_err {
         bail!("{e:#}");
     }
-    bail!(
-        "Impossible de lire cette URL. Installez yt-dlp (YouTube) ou vérifiez le lien direct."
-    );
+    bail!(crate::i18n::tr(
+        "Cannot read this address. Install yt-dlp (YouTube) or check the direct link.",
+        "Impossible de lire cette adresse. Installez yt-dlp (YouTube) ou vérifiez le lien direct.",
+    ));
 }
 
 fn is_streaming_url(url: &str) -> bool {
@@ -435,28 +422,6 @@ fn probe_url_with_yt_dlp(base: &Path, yt_dlp: &Path, url: &str) -> Result<UrlPro
         duration_secs,
         title,
     })
-}
-
-fn probe_duration_ffprobe(ffprobe: &Path, url: &str) -> Result<f64> {
-    let mut cmd = Command::new(ffprobe);
-    cmd.args([
-        "-hide_banner",
-        "-v",
-        "error",
-        "-show_entries",
-        "format=duration",
-        "-of",
-        "default=noprint_wrappers=1:nokey=1",
-        url,
-    ]);
-    configure_subprocess(&mut cmd);
-    let output = cmd.output().context("ffprobe url")?;
-    if !output.status.success() {
-        bail!(crate::i18n::tr("ffprobe failed", "ffprobe a échoué"));
-    }
-    let line = String::from_utf8_lossy(&output.stdout);
-    let duration: f64 = line.trim().parse().context(crate::i18n::tr("invalid ffprobe duration", "durée ffprobe invalide"))?;
-    Ok(duration)
 }
 
 /// Télécharge l’audio complet de l’URL dans un fichier temporaire (aperçu / découpe).

@@ -299,6 +299,7 @@ mod tests {
             obs_action: None,
             obs_target: None,
             obs_source: None,
+            action: None,
 
         };
 

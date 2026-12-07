@@ -30,6 +30,12 @@ pub enum SlotKind {
     App,
     /// Pilote OBS Studio (obs-websocket).
     Obs,
+    /// Raccourci clavier ou touche multimédia (`action` = « Ctrl+C », « MediaPlayPause »).
+    Keys,
+    /// Tape un texte (`action` = le texte).
+    Text,
+    /// Suite d'étapes (`action` = JSON, voir `crate::multi`).
+    Multi,
     Empty,
 }
 
@@ -42,6 +48,9 @@ impl SlotKind {
             SlotKind::Alarm => "alarm",
             SlotKind::App => "app",
             SlotKind::Obs => "obs",
+            SlotKind::Keys => "keys",
+            SlotKind::Text => "text",
+            SlotKind::Multi => "multi",
             SlotKind::Empty => "empty",
         }
     }
@@ -54,6 +63,9 @@ impl SlotKind {
             "alarm" => SlotKind::Alarm,
             "app" => SlotKind::App,
             "obs" => SlotKind::Obs,
+            "keys" => SlotKind::Keys,
+            "text" => SlotKind::Text,
+            "multi" => SlotKind::Multi,
             _ => SlotKind::Empty,
         }
     }
@@ -103,6 +115,8 @@ pub struct Slot {
     pub obs_target: Option<String>,
     /// Touche OBS : source à afficher / masquer dans la scène `obs_target`.
     pub obs_source: Option<String>,
+    /// Touches Clavier, Texte et Multi-actions : raccourci, texte ou étapes (JSON).
+    pub action: Option<String>,
 }
 
 impl Slot {
@@ -137,6 +151,7 @@ impl Slot {
             obs_action: None,
             obs_target: None,
             obs_source: None,
+            action: None,
         }
     }
 }

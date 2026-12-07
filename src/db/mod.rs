@@ -21,6 +21,7 @@ const MIGRATION_011: &str = include_str!("../../migrations/011_free_grid_size.sq
 const MIGRATION_012: &str = include_str!("../../migrations/012_slot_repeat_mode.sql");
 const MIGRATION_013: &str = include_str!("../../migrations/013_slot_playback_options.sql");
 const MIGRATION_014: &str = include_str!("../../migrations/014_slot_app_obs.sql");
+const MIGRATION_015: &str = include_str!("../../migrations/015_slot_action.sql");
 
 pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
     let repo = DbRepository::open(&paths.db)?;
@@ -122,6 +123,14 @@ pub fn init_database(paths: &AppPaths) -> Result<DbRepository> {
         repo.mark_migration_applied(14)?;
     }
 
+    // Touches Clavier, Texte et Multi-actions.
+    if !repo.is_migration_applied(15)? {
+        if !repo.slots_have_column("action")? {
+            repo.migrate(MIGRATION_015)?;
+        }
+        repo.mark_migration_applied(15)?;
+    }
+
     repo.ensure_root_page()?;
     Ok(repo)
 }
@@ -205,6 +214,7 @@ mod tests {
             obs_action: None,
             obs_target: None,
             obs_source: None,
+            action: None,
         }
     }
 

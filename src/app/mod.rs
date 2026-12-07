@@ -15,6 +15,7 @@ mod settings;
 mod slot_editor;
 mod window;
 mod remote;
+mod keys;
 
 use callbacks::wire_callbacks;
 #[cfg(windows)]
@@ -129,6 +130,10 @@ pub struct Application {
     image_library_files: RefCell<Vec<String>>,
     image_library_pick_mode: RefCell<bool>,
     slot_editor_selected_sound_id: RefCell<Option<i64>>,
+    /// Touche Multi-actions en cours de modification : ses étapes.
+    slot_editor_steps: RefCell<Vec<crate::multi::Step>>,
+    /// Étape Son : identifiants des sons proposés (même ordre que la liste de l'éditeur).
+    slot_editor_step_sound_ids: RefCell<Vec<i64>>,
     modal_back_stack: RefCell<Vec<UtilityModal>>,
     /// Fichier audio temporaire chargé depuis une URL (aperçu / découpe).
     url_preview_wav: Arc<Mutex<Option<PathBuf>>>,
@@ -140,6 +145,8 @@ pub struct Application {
     /// Télécommande téléphone (serveur web local) quand elle est activée.
     remote: RefCell<Option<crate::remote::RemoteServer>>,
     remote_poll: RefCell<Option<Timer>>,
+    /// Suit la fenêtre au premier plan (touches Clavier et Texte : rendre la main à la bonne fenêtre).
+    focus_tracker: Timer,
     /// Change à chaque modification de la grille : les téléphones rechargent la page.
     remote_version: Arc<std::sync::atomic::AtomicU64>,
     /// Connexions du PC proposées pour le QR code (alignées sur la liste des réglages).
@@ -232,6 +239,8 @@ pub fn run() -> Result<()> {
         image_library_files: RefCell::new(Vec::new()),
         image_library_pick_mode: RefCell::new(false),
         slot_editor_selected_sound_id: RefCell::new(None),
+        slot_editor_steps: RefCell::new(Vec::new()),
+        slot_editor_step_sound_ids: RefCell::new(Vec::new()),
         modal_back_stack: RefCell::new(Vec::new()),
         url_preview_wav: Arc::new(Mutex::new(None)),
         grid_shortcuts_enabled: RefCell::new(true),
@@ -241,6 +250,7 @@ pub fn run() -> Result<()> {
         modifiers_down: RefCell::new(winit::keyboard::ModifiersState::empty()),
         remote: RefCell::new(None),
         remote_poll: RefCell::new(None),
+        focus_tracker: Timer::default(),
         remote_version: Arc::new(std::sync::atomic::AtomicU64::new(1)),
         remote_links: RefCell::new(Vec::new()),
     });
@@ -260,6 +270,7 @@ pub fn run() -> Result<()> {
     app.refresh_grid()?;
     app.refresh_library()?;
     app.init_remote();
+    app.start_focus_tracking();
     app.restore_window_size()?;
     app.apply_second_output();
     app.apply_always_on_top_setting();

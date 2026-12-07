@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { IconButton, Button2, Segmented, FieldLabel, SlimSlider, Switch } from "controls.slint";
 import { SoundButton } from "grid.slint";
 import { LibraryItem, SoundRow } from "library-panel.slint";
-import { ComboBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { ComboBox, LineEdit, ListView, ScrollView, TextEdit } from "std-widgets.slint";
 
 // Liste de sons sélectionnable (choix du son d'une touche ou d'une alarme), avec recherche.
 component SoundPicker inherits VerticalLayout {
@@ -217,6 +217,53 @@ component ObsNameField inherits HorizontalLayout {
     }
 }
 
+// Interrupteur compact (Ctrl, Maj, Alt, Win d'un raccourci).
+component ToggleChip inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> on;
+
+    height: 30px;
+    min-width: chip-text.preferred-width + 20px;
+    border-radius: Theme.radius;
+    background: root.on ? Theme.accent.with-alpha(0.2) : chip-touch.has-hover ? Theme.surface-3 : Theme.surface-2;
+    border-width: 1px;
+    border-color: root.on ? Theme.accent : Theme.border;
+    chip-text := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.on ? Theme.text : Theme.text-2;
+        font-size: Theme.font-sm;
+        font-weight: root.on ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    chip-touch := TouchArea { clicked => { root.on = !root.on; } }
+}
+
+// Raccourci : modificateurs + une touche.
+component KeyComboFields inherits HorizontalLayout {
+    in-out property <bool> ctrl;
+    in-out property <bool> shift;
+    in-out property <bool> alt;
+    in-out property <bool> win;
+    in-out property <int> key-index;
+    in property <[string]> key-options;
+
+    spacing: 6px;
+    alignment: start;
+    ToggleChip { text: "Ctrl"; on <=> root.ctrl; }
+    ToggleChip { text: @tr("Shift"); on <=> root.shift; }
+    ToggleChip { text: "Alt"; on <=> root.alt; }
+    ToggleChip { text: "Win"; on <=> root.win; }
+    Text { text: "+"; color: Theme.text-2; vertical-alignment: center; }
+    ComboBox {
+        width: 140px;
+        model: root.key-options;
+        current-index <=> root.key-index;
+    }
+}
+
 // Famille de touches (Son, Dossier, Lancer, OBS, Alarme) : grande tuile icône + nom.
 component FamilyTile inherits Rectangle {
     in property <string> text;
@@ -347,6 +394,33 @@ export component SlotEditor inherits Rectangle {
     in property <bool> obs-loading;
     callback obs-refresh();
     callback obs-scene-chosen(string);
+    // Clavier : raccourci ou touche multimédia
+    in-out property <bool> keys-media;
+    in-out property <bool> keys-ctrl;
+    in-out property <bool> keys-shift;
+    in-out property <bool> keys-alt;
+    in-out property <bool> keys-win;
+    in-out property <int> keys-key-index;
+    in property <[string]> keys-key-options;
+    in-out property <int> keys-media-index;
+    in property <[string]> keys-media-options;
+    // Texte
+    in-out property <string> text-value;
+    in-out property <bool> text-enter;
+    // Multi-actions : étapes et formulaire d'ajout
+    in property <[string]> steps;
+    in-out property <int> step-kind;
+    in-out property <int> step-sound-index;
+    in property <[string]> sound-options;
+    in-out property <string> step-text;
+    in-out property <string> step-app;
+    in-out property <int> step-obs-action;
+    in-out property <string> step-obs-target;
+    in-out property <string> step-delay;
+    in property <string> step-error;
+    callback step-add();
+    callback step-remove(int);
+    callback step-move(int, int);
 
     // Nom affiché quand le champ Nom est vide (réglage « Touches sans nom », calculé par la fenêtre).
     in property <string> auto-label;
@@ -490,6 +564,22 @@ export component SlotEditor inherits Rectangle {
                 selected: root.kind == "alarm";
                 clicked => { root.set-kind("alarm"); }
             }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: @tr("Keyboard");
+                icon: @image-url("icons/ui/keyboard.svg");
+                selected: root.kind == "keys" || root.kind == "text";
+                clicked => {
+                    if (root.kind != "keys" && root.kind != "text") { root.set-kind("keys"); }
+                }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: "Multi";
+                icon: @image-url("icons/ui/layers.svg");
+                selected: root.kind == "multi";
+                clicked => { root.set-kind("multi"); }
+            }
         }
 
         // --- Onglets ---
@@ -542,6 +632,220 @@ export component SlotEditor inherits Rectangle {
                         options: [@tr("App, website or file"), "Script"];
                         index: root.kind == "script" ? 1 : 0;
                         selected(i) => { root.set-kind(i == 1 ? "script" : "app"); }
+                    }
+                }
+
+                // ----- Clavier : raccourci, touche multimédia ou texte -----
+                if root.tab == 0 && (root.kind == "keys" || root.kind == "text"): HorizontalLayout {
+                    alignment: start;
+                    Segmented {
+                        options: [@tr("Shortcut"), @tr("Media key"), @tr("Text")];
+                        index: root.kind == "text" ? 2 : root.keys-media ? 1 : 0;
+                        selected(i) => {
+                            if (i == 2) {
+                                root.set-kind("text");
+                            } else {
+                                if (root.kind != "keys") { root.set-kind("keys"); }
+                                root.keys-media = i == 1;
+                            }
+                        }
+                    }
+                }
+                if root.tab == 0 && root.kind == "keys" && !root.keys-media: VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Keys pressed together"); }
+                    KeyComboFields {
+                        ctrl <=> root.keys-ctrl;
+                        shift <=> root.keys-shift;
+                        alt <=> root.keys-alt;
+                        win <=> root.keys-win;
+                        key-index <=> root.keys-key-index;
+                        key-options: root.keys-key-options;
+                    }
+                    Text {
+                        text: @tr("The keys go to the window you were using just before (from the phone or a global shortcut: the window in front).");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.tab == 0 && root.kind == "keys" && root.keys-media: VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Media key"); }
+                    ComboBox {
+                        model: root.keys-media-options;
+                        current-index <=> root.keys-media-index;
+                    }
+                    Text {
+                        text: @tr("Controls whatever is playing (Spotify, Deezer, YouTube in the browser…), even in the background.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.tab == 0 && root.kind == "text": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Text to type"); }
+                    TextEdit {
+                        height: 110px;
+                        text <=> root.text-value;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        VerticalLayout {
+                            alignment: center;
+                            Switch { checked <=> root.text-enter; }
+                        }
+                        Text {
+                            text: @tr("Press Enter at the end (to send a chat message)");
+                            color: Theme.text-2;
+                            font-size: Theme.font-sm;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    Text {
+                        text: @tr("Typed in the window you were using just before: chat, document, game…");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ----- Multi-actions -----
+                if root.tab == 0 && root.kind == "multi": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: root.steps.length == 0 ? @tr("Steps — none yet, add the first one below") : @tr("Steps, played in this order"); }
+                    for s[i] in root.steps: Rectangle {
+                        height: 34px;
+                        border-radius: Theme.radius-sm;
+                        background: Theme.surface-1;
+                        HorizontalLayout {
+                            padding-left: Theme.sp-2;
+                            padding-right: 4px;
+                            spacing: Theme.sp-2;
+                            Text {
+                                text: (i + 1) + ".";
+                                color: Theme.text-3;
+                                font-size: Theme.font-sm;
+                                vertical-alignment: center;
+                                width: 20px;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: s;
+                                color: Theme.text;
+                                font-size: Theme.font-sm;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: @image-url("icons/ui/chevron-up.svg");
+                                    opacity: i > 0 ? 1 : 0.3;
+                                    clicked => { root.step-move(i, -1); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: @image-url("icons/ui/chevron-down.svg");
+                                    opacity: i < root.steps.length - 1 ? 1 : 0.3;
+                                    clicked => { root.step-move(i, 1); }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: @image-url("icons/ui/trash.svg");
+                                    danger-hover: true;
+                                    clicked => { root.step-remove(i); }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        border-radius: Theme.radius;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: Theme.sp-3;
+                            spacing: 6px;
+                            FieldLabel { text: @tr("Add a step"); }
+                            ComboBox {
+                                model: [@tr("Play a sound"), @tr("Keyboard shortcut"), @tr("Media key"), @tr("Type a text"),
+                                    @tr("Open an app, a website or a file"), @tr("OBS action"), @tr("Wait")];
+                                current-index <=> root.step-kind;
+                            }
+                            if root.step-kind == 0: ComboBox {
+                                model: root.sound-options;
+                                current-index <=> root.step-sound-index;
+                            }
+                            if root.step-kind == 1: KeyComboFields {
+                                ctrl <=> root.keys-ctrl;
+                                shift <=> root.keys-shift;
+                                alt <=> root.keys-alt;
+                                win <=> root.keys-win;
+                                key-index <=> root.keys-key-index;
+                                key-options: root.keys-key-options;
+                            }
+                            if root.step-kind == 2: ComboBox {
+                                model: root.keys-media-options;
+                                current-index <=> root.keys-media-index;
+                            }
+                            if root.step-kind == 3: LineEdit {
+                                text <=> root.step-text;
+                                placeholder-text: @tr("Text to type");
+                            }
+                            if root.step-kind == 4: LineEdit {
+                                text <=> root.step-app;
+                                placeholder-text: @tr("https://… or C:\\…");
+                            }
+                            if root.step-kind == 5: ComboBox {
+                                model: [@tr("Switch to a scene"), @tr("Mute / unmute an audio input"),
+                                    @tr("Start / stop the live stream"), @tr("Start / stop recording"),
+                                    @tr("Pause / resume recording"), @tr("Virtual camera on / off"),
+                                    @tr("Save the replay buffer")];
+                                current-index <=> root.step-obs-action;
+                            }
+                            if root.step-kind == 5 && root.step-obs-action == 0: ObsNameField {
+                                options: root.obs-scenes;
+                                value <=> root.step-obs-target;
+                                placeholder: @tr("Scene name, exactly as in OBS");
+                            }
+                            if root.step-kind == 5 && root.step-obs-action == 1: ObsNameField {
+                                options: root.obs-inputs;
+                                value <=> root.step-obs-target;
+                                placeholder: @tr("Input name (Mic/Aux…), exactly as in OBS");
+                            }
+                            if root.step-kind == 6: HorizontalLayout {
+                                spacing: Theme.sp-2;
+                                alignment: start;
+                                LineEdit {
+                                    width: 90px;
+                                    text <=> root.step-delay;
+                                }
+                                Text { text: @tr("seconds"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
+                            }
+                            if root.step-error != "": Text {
+                                text: root.step-error;
+                                color: Theme.danger-text;
+                                font-size: Theme.font-xs;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Button2 {
+                                    text: @tr("Add");
+                                    has-icon: true;
+                                    icon: @image-url("icons/ui/plus.svg");
+                                    clicked => { root.step-add(); }
+                                }
+                            }
+                        }
                     }
                 }
 

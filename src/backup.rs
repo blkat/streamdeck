@@ -82,6 +82,7 @@ pub struct SlotExport {
     pub obs_action: Option<String>,
     pub obs_target: Option<String>,
     pub obs_source: Option<String>,
+    pub action: Option<String>,
 }
 
 impl Default for SlotExport {
@@ -112,6 +113,7 @@ impl Default for SlotExport {
             obs_action: None,
             obs_target: None,
             obs_source: None,
+            action: None,
         }
     }
 }
@@ -193,6 +195,12 @@ pub fn build_deck(repo: &DbRepository, profile_ids: &[i64], include_library: boo
                 if let Some(sid) = s.sound_id {
                     used_sounds.insert(sid);
                 }
+                // Sons joués par les étapes d'une multi-action.
+                if s.kind == SlotKind::Multi {
+                    used_sounds.extend(
+                        crate::multi::parse_steps(s.action.as_deref()).iter().filter_map(|st| st.sound_id()),
+                    );
+                }
                 slots.push(slot_to_export(&s, &index));
             }
             pages.push(PageExport {
@@ -256,6 +264,7 @@ fn slot_to_export(s: &Slot, index: &HashMap<i64, usize>) -> SlotExport {
         obs_action: s.obs_action.clone(),
         obs_target: s.obs_target.clone(),
         obs_source: s.obs_source.clone(),
+        action: s.action.clone(),
     }
 }
 
@@ -535,7 +544,19 @@ fn slot_from_export(
         obs_action: s.obs_action.clone(),
         obs_target: s.obs_target.clone(),
         obs_source: s.obs_source.clone(),
+        action: if kind == SlotKind::Multi { remap_step_sounds(s.action.as_deref(), sounds) } else { s.action.clone() },
     }
+}
+
+/// Étapes d'une multi-action importée : les sons reçoivent leur nouvel identifiant.
+fn remap_step_sounds(action: Option<&str>, sounds: &HashMap<i64, i64>) -> Option<String> {
+    let mut steps = crate::multi::parse_steps(action);
+    for st in &mut steps {
+        if let Some(new_id) = st.sound_id().and_then(|old| sounds.get(&old)) {
+            st.value = new_id.to_string();
+        }
+    }
+    crate::multi::steps_to_json(&steps)
 }
 
 /// La touche utilise un fichier image (photo, ou icône d'appli extraite) plutôt qu'une icône du catalogue.

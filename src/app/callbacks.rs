@@ -348,6 +348,22 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
         a.obs_refresh();
     });
     let a = app.clone();
+    app.ui.on_slot_set_kind_other(move |k| {
+        let kind = SlotKind::from_name(&k);
+        a.ui.set_slot_editor_kind(k);
+        a.ui.set_slot_editor_color(default_color_for_kind(kind).into());
+        a.sync_slot_editor_color_preview();
+        if kind == SlotKind::Multi {
+            a.obs_refresh();
+        }
+    });
+    let a = app.clone();
+    app.ui.on_slot_step_add(move || a.add_editor_step());
+    let a = app.clone();
+    app.ui.on_slot_step_remove(move |i| a.remove_editor_step(i));
+    let a = app.clone();
+    app.ui.on_slot_step_move(move |i, d| a.move_editor_step(i, d));
+    let a = app.clone();
     app.ui.on_app_search(move |q| a.filter_apps(&q));
     let a = app.clone();
     app.ui.on_app_pick(move |t, n| a.app_pick(&t, &n));

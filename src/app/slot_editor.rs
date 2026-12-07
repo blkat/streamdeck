@@ -191,6 +191,7 @@ impl Application {
             obs_source: (kind == SlotKind::Obs && self.ui.get_slot_editor_obs_action() == "source")
                 .then(|| self.ui.get_slot_editor_obs_source().trim().to_string())
                 .filter(|t| !t.is_empty()),
+            action: self.editor_action_for_save(kind),
         };
         self.repo.upsert_slot(&slot)?;
         self.close_slot_editor();
@@ -352,6 +353,7 @@ impl Application {
         self.sync_slot_editor_icon_preview();
         self.sync_slot_editor_photo_preview();
         self.sync_slot_editor_sound(slot.and_then(|s| s.sound_id))?;
+        self.prepare_keys_editor(slot);
         self.ui.set_slot_editor_repeat_mode(SharedString::from(
             slot.and_then(|s| s.repeat_mode.as_deref()).unwrap_or("default"),
         ));

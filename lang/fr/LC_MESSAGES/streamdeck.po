@@ -1140,3 +1140,69 @@ msgstr "Touche du clavier"
 
 msgid "Clear the key"
 msgstr "Vider la touche"
+
+msgid "Keys"
+msgstr "Clavier"
+
+msgid "Text"
+msgstr "Texte"
+
+msgid "Shift"
+msgstr "Maj"
+
+msgid "Keyboard"
+msgstr "Clavier"
+
+msgid "Shortcut"
+msgstr "Raccourci"
+
+msgid "Media key"
+msgstr "Touche multimédia"
+
+msgid "Keys pressed together"
+msgstr "Touches appuyées ensemble"
+
+msgid "The keys go to the window you were using just before (from the phone or a global shortcut: the window in front)."
+msgstr "Les touches vont à la fenêtre utilisée juste avant (depuis le téléphone ou un raccourci global : la fenêtre au premier plan)."
+
+msgid "Controls whatever is playing (Spotify, Deezer, YouTube in the browser…), even in the background."
+msgstr "Pilote ce qui est en lecture (Spotify, Deezer, YouTube dans le navigateur…), même en arrière-plan."
+
+msgid "Text to type"
+msgstr "Texte à taper"
+
+msgid "Press Enter at the end (to send a chat message)"
+msgstr "Appuyer sur Entrée à la fin (pour envoyer un message de chat)"
+
+msgid "Typed in the window you were using just before: chat, document, game…"
+msgstr "Tapé dans la fenêtre utilisée juste avant : chat, document, jeu…"
+
+msgid "Steps — none yet, add the first one below"
+msgstr "Étapes — aucune pour l'instant, ajoutez la première ci-dessous"
+
+msgid "Steps, played in this order"
+msgstr "Étapes, jouées dans cet ordre"
+
+msgid "Add a step"
+msgstr "Ajouter une étape"
+
+msgid "Play a sound"
+msgstr "Jouer un son"
+
+msgid "Type a text"
+msgstr "Taper un texte"
+
+msgid "Open an app, a website or a file"
+msgstr "Ouvrir une appli, un site ou un fichier"
+
+msgid "OBS action"
+msgstr "Action OBS"
+
+msgid "Wait"
+msgstr "Attendre"
+
+msgid "seconds"
+msgstr "secondes"
+
+msgid "Add"
+msgstr "Ajouter"

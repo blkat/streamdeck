@@ -69,6 +69,32 @@ export component AppWindow inherits Window {
     in-out property <bool> show-clip-editor: false;
     in-out property <bool> show-url-clip: false;
     in-out property <bool> show-slot-editor: false;
+    // Touches Clavier, Texte et Multi-actions
+    in-out property <bool> slot-editor-keys-media;
+    in-out property <bool> slot-editor-keys-ctrl;
+    in-out property <bool> slot-editor-keys-shift;
+    in-out property <bool> slot-editor-keys-alt;
+    in-out property <bool> slot-editor-keys-win;
+    in-out property <int> slot-editor-keys-key-index;
+    in-out property <[string]> slot-editor-keys-key-options;
+    in-out property <int> slot-editor-keys-media-index;
+    in-out property <[string]> slot-editor-keys-media-options;
+    in-out property <string> slot-editor-text-value;
+    in-out property <bool> slot-editor-text-enter;
+    in-out property <[string]> slot-editor-steps;
+    in-out property <int> slot-editor-step-kind;
+    in-out property <int> slot-editor-step-sound-index;
+    in-out property <[string]> slot-editor-sound-options;
+    in-out property <string> slot-editor-step-text;
+    in-out property <string> slot-editor-step-app;
+    in-out property <int> slot-editor-step-obs-action;
+    in-out property <string> slot-editor-step-obs-target;
+    in-out property <string> slot-editor-step-delay;
+    in-out property <string> slot-editor-step-error;
+    callback slot-set-kind-other(string);
+    callback slot-step-add();
+    callback slot-step-remove(int);
+    callback slot-step-move(int, int);
     // Éditeur de touche, panneau à droite de la grille : case modifiée, onglet, largeur.
     in-out property <int> slot-editor-row: -1;
     in-out property <int> slot-editor-col: -1;
@@ -81,12 +107,18 @@ export component AppWindow inherits Window {
         : root.slot-editor-kind == "script" ? "Script"
         : root.slot-editor-kind == "alarm" ? @tr("Alarm")
         : root.slot-editor-kind == "app" ? @tr("App")
-        : root.slot-editor-kind == "obs" ? "OBS" : "";
+        : root.slot-editor-kind == "obs" ? "OBS"
+        : root.slot-editor-kind == "keys" ? @tr("Keys")
+        : root.slot-editor-kind == "text" ? @tr("Text")
+        : root.slot-editor-kind == "multi" ? "Multi" : "";
     private property <string> slot-editor-auto-label: root.slot-editor-kind == "empty" || root.settings-unnamed-label == 0 ? ""
         : root.settings-unnamed-label == 1 ? root.slot-editor-kind-label
         : root.slot-editor-kind == "sound" && root.slot-editor-sound-title != "" ? root.slot-editor-sound-title
         : root.slot-editor-kind == "app" && root.slot-editor-app-name != "" ? root.slot-editor-app-name
         : root.slot-editor-kind == "obs" && root.slot-editor-obs-target != "" ? root.slot-editor-obs-target
+        : root.slot-editor-kind == "keys" && root.slot-editor-keys-media ? root.slot-editor-keys-media-options[root.slot-editor-keys-media-index]
+        : root.slot-editor-kind == "keys" ? (root.slot-editor-keys-ctrl ? "Ctrl+" : "") + (root.slot-editor-keys-shift ? @tr("Shift") + "+" : "") + (root.slot-editor-keys-alt ? "Alt+" : "") + (root.slot-editor-keys-win ? "Win+" : "") + root.slot-editor-keys-key-options[root.slot-editor-keys-key-index]
+        : root.slot-editor-kind == "text" && root.slot-editor-text-value != "" ? root.slot-editor-text-value
         : root.slot-editor-kind == "alarm" && root.slot-editor-alarm-mode == "timer" ? root.slot-editor-alarm-minutes-text + " min"
         : root.slot-editor-kind == "alarm" ? root.slot-editor-hour-options[root.slot-editor-alarm-hour-index] + ":" + root.slot-editor-minute-options[root.slot-editor-alarm-minute-index]
         : root.slot-editor-kind-label;
@@ -475,6 +507,7 @@ export component AppWindow inherits Window {
             else if (k == "alarm") { root.slot-set-kind-alarm(); }
             else if (k == "app") { root.slot-set-kind-app(); }
             else if (k == "obs") { root.slot-set-kind-obs(); }
+            else if (k == "keys" || k == "text" || k == "multi") { root.slot-set-kind-other(k); }
             else { root.slot-set-kind-empty(); }
         }
         set-appearance(a) => {
@@ -523,6 +556,30 @@ export component AppWindow inherits Window {
         obs-loading: root.obs-loading;
         obs-refresh => { root.obs-refresh(); }
         obs-scene-chosen(s) => { root.obs-scene-chosen(s); }
+        keys-media <=> root.slot-editor-keys-media;
+        keys-ctrl <=> root.slot-editor-keys-ctrl;
+        keys-shift <=> root.slot-editor-keys-shift;
+        keys-alt <=> root.slot-editor-keys-alt;
+        keys-win <=> root.slot-editor-keys-win;
+        keys-key-index <=> root.slot-editor-keys-key-index;
+        keys-key-options: root.slot-editor-keys-key-options;
+        keys-media-index <=> root.slot-editor-keys-media-index;
+        keys-media-options: root.slot-editor-keys-media-options;
+        text-value <=> root.slot-editor-text-value;
+        text-enter <=> root.slot-editor-text-enter;
+        steps: root.slot-editor-steps;
+        step-kind <=> root.slot-editor-step-kind;
+        step-sound-index <=> root.slot-editor-step-sound-index;
+        sound-options: root.slot-editor-sound-options;
+        step-text <=> root.slot-editor-step-text;
+        step-app <=> root.slot-editor-step-app;
+        step-obs-action <=> root.slot-editor-step-obs-action;
+        step-obs-target <=> root.slot-editor-step-obs-target;
+        step-delay <=> root.slot-editor-step-delay;
+        step-error: root.slot-editor-step-error;
+        step-add => { root.slot-step-add(); }
+        step-remove(i) => { root.slot-step-remove(i); }
+        step-move(i, d) => { root.slot-step-move(i, d); }
     }
 
     // Au-dessus de l'editeur de touche quand les deux sont ouverts

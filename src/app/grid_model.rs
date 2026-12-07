@@ -23,7 +23,8 @@ pub const DEFAULT_SLOT_ICON: &str = "";
 
 pub fn default_color_for_kind(kind: SlotKind) -> &'static str {
     match kind {
-        SlotKind::Sound | SlotKind::Script | SlotKind::Alarm | SlotKind::App => NEUTRAL_SLOT_COLOR,
+        SlotKind::Sound | SlotKind::Script | SlotKind::Alarm | SlotKind::App
+        | SlotKind::Keys | SlotKind::Text | SlotKind::Multi => NEUTRAL_SLOT_COLOR,
         SlotKind::Obs => "#302e4a",
         SlotKind::Folder => "#1565c0",
         SlotKind::Empty => NEUTRAL_SLOT_COLOR,
@@ -195,6 +196,9 @@ fn grid_kind_icon(s: &Slot) -> &'static str {
         SlotKind::Script => "▶",
         SlotKind::App => "↗",
         SlotKind::Obs => "●",
+        SlotKind::Keys => "⌨",
+        SlotKind::Text => "T",
+        SlotKind::Multi => "≡",
         SlotKind::Alarm => {
             if s.alarm_armed {
                 "▶"
@@ -215,6 +219,9 @@ pub(super) fn kind_str(s: &Slot) -> &'static str {
         SlotKind::Script => "script",
         SlotKind::App => "app",
         SlotKind::Obs => "obs",
+        SlotKind::Keys => "keys",
+        SlotKind::Text => "text",
+        SlotKind::Multi => "multi",
         SlotKind::Alarm => "alarm",
         SlotKind::Empty => "empty",
     }
@@ -272,7 +279,34 @@ pub(super) fn default_label(s: &Slot) -> String {
                 ))
             })
             .unwrap_or_else(|| "OBS".into()),
+        SlotKind::Keys => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .or_else(|| s.action.as_deref().and_then(crate::input::Combo::parse).map(|c| c.label()))
+            .unwrap_or_else(|| crate::i18n::default_kind_label("keys")),
+        SlotKind::Text => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .or_else(|| s.action.as_deref().map(text_excerpt).filter(|t| !t.is_empty()))
+            .unwrap_or_else(|| crate::i18n::default_kind_label("text")),
+        SlotKind::Multi => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .unwrap_or_else(|| crate::i18n::default_kind_label("multi")),
         SlotKind::Empty => String::new(),
+    }
+}
+
+/// Début d'un texte à taper, pour le nom d'une touche Texte : première ligne, 14 caractères.
+pub fn text_excerpt(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    if line.chars().count() > 14 {
+        format!("{}…", line.chars().take(13).collect::<String>())
+    } else {
+        line.to_string()
     }
 }
 
@@ -284,7 +318,7 @@ pub fn hex_for_slot_editor(slot: Option<&Slot>, kind: &str) -> String {
         return default_color_for_kind(s.kind).to_string();
     }
     match kind {
-        "sound" | "script" | "alarm" | "app" | "empty" => NEUTRAL_SLOT_COLOR.into(),
+        "sound" | "script" | "alarm" | "app" | "keys" | "text" | "multi" | "empty" => NEUTRAL_SLOT_COLOR.into(),
         "obs" => "#302e4a".into(),
         "folder" => "#1565c0".into(),
         _ => DEFAULT_SLOT_COLOR.into(),

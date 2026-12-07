@@ -19,6 +19,8 @@ pub mod backup;
 pub mod apps;
 pub mod obs;
 pub mod remote;
+pub mod input;
+pub mod multi;
 
 slint::include_modules!();
 

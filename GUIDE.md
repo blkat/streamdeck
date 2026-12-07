@@ -16,8 +16,13 @@ L'interface est en anglais par défaut : **Settings → General → Language →
 ## Configurer une touche
 
 1. Cliquez le **crayon** pour passer en mode Édition.
-2. Cliquez une touche : l'éditeur s'ouvre. Le **nom affiché** est tout en haut.
-3. Choisissez le type, réglez-le, puis **Sauver**. Recliquez le crayon pour revenir au jeu.
+2. Cliquez une touche : l'éditeur s'ouvre à droite de la grille, qui reste visible. La touche
+   modifiée est entourée et montre vos changements en direct ; cliquez une autre touche pour
+   passer à elle (sans Sauver, les changements de la précédente sont abandonnés).
+3. Choisissez ce que fait la touche (en haut : Son, Dossier, Lancer, OBS, Alarme), réglez-la
+   dans l'onglet **Action**, puis le nom, la couleur, l'icône ou l'image et la lettre du clavier
+   dans l'onglet **Apparence**. **Sauver** enregistre ; **Vider la touche** la remet à zéro.
+   Recliquez le crayon pour revenir au jeu.
 
 En mode Édition, on peut aussi **glisser une touche** sur une autre pour les échanger, et
 **déposer des fichiers** depuis l'Explorateur : un son crée une touche Son, un raccourci,
@@ -25,16 +30,16 @@ un programme ou un dossier crée une touche Application.
 
 | Type | Ce que fait la touche |
 |------|-----------------------|
-| Vide | Rien (le nom est effacé) |
 | Son | Joue un son de la bibliothèque. Options : volume, boucle, fondus, et ce que fait un nouvel appui (relancer, arrêter, superposer) |
 | Dossier | Ouvre un sous-menu (une nouvelle page de touches) |
-| Script | Lance un fichier PowerShell, CMD, Bash, Python ou un programme |
-| Alarme | Sonne à une heure donnée ou après un minuteur |
-| Application | Ouvre une appli (liste du menu Démarrer, avec recherche), un site, un fichier ou un dossier. Peut ramener la fenêtre devant si l'appli est déjà ouverte |
+| Lancer → Script | Lance un fichier PowerShell, CMD, Bash, Python ou un programme |
+| Alarme | Sonne à une heure donnée (« À une heure ») ou après un minuteur |
+| Lancer → Appli, site ou fichier | Ouvre une appli (liste du menu Démarrer, avec recherche), un site, un fichier ou un dossier. Peut ramener la fenêtre devant si l'appli est déjà ouverte |
 | OBS | Change de scène, coupe le micro, affiche une source, lance le live ou l'enregistrement… (voir plus bas) |
 
-**Apparence** : une couleur (avec transparence) et une icône, ou une image
-(fichier, bibliothèque d'images ou adresse web).
+**Apparence** : le nom (vide : selon Réglages → Grille et raccourcis → « Touches sans nom »), une
+couleur (avec transparence) et une icône, ou une image (fichier, bibliothèque d'images ou
+adresse web), et la lettre du clavier qui déclenche la touche.
 
 ## Les sons
 

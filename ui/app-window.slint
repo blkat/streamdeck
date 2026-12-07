@@ -69,6 +69,27 @@ export component AppWindow inherits Window {
     in-out property <bool> show-clip-editor: false;
     in-out property <bool> show-url-clip: false;
     in-out property <bool> show-slot-editor: false;
+    // Éditeur de touche, panneau à droite de la grille : case modifiée, onglet, largeur.
+    in-out property <int> slot-editor-row: -1;
+    in-out property <int> slot-editor-col: -1;
+    in-out property <int> slot-editor-tab: 0;
+    private property <length> slot-editor-width: 440px;
+    // Nom montré par une touche sans nom, selon le réglage (0 rien, 1 type, 2 ce qu'elle fait) :
+    // aperçu en direct, la grille enregistrée suit la même règle (grid_model::shown_label).
+    private property <string> slot-editor-kind-label: root.slot-editor-kind == "sound" ? @tr("Sound")
+        : root.slot-editor-kind == "folder" ? @tr("Folder")
+        : root.slot-editor-kind == "script" ? "Script"
+        : root.slot-editor-kind == "alarm" ? @tr("Alarm")
+        : root.slot-editor-kind == "app" ? @tr("App")
+        : root.slot-editor-kind == "obs" ? "OBS" : "";
+    private property <string> slot-editor-auto-label: root.slot-editor-kind == "empty" || root.settings-unnamed-label == 0 ? ""
+        : root.settings-unnamed-label == 1 ? root.slot-editor-kind-label
+        : root.slot-editor-kind == "sound" && root.slot-editor-sound-title != "" ? root.slot-editor-sound-title
+        : root.slot-editor-kind == "app" && root.slot-editor-app-name != "" ? root.slot-editor-app-name
+        : root.slot-editor-kind == "obs" && root.slot-editor-obs-target != "" ? root.slot-editor-obs-target
+        : root.slot-editor-kind == "alarm" && root.slot-editor-alarm-mode == "timer" ? root.slot-editor-alarm-minutes-text + " min"
+        : root.slot-editor-kind == "alarm" ? root.slot-editor-hour-options[root.slot-editor-alarm-hour-index] + ":" + root.slot-editor-minute-options[root.slot-editor-alarm-minute-index]
+        : root.slot-editor-kind-label;
 
     in-out property <[LibraryItem]> library-items;
     in-out property <string> library-query: "";
@@ -334,7 +355,8 @@ export component AppWindow inherits Window {
         clip: true;
 
         main-content := VerticalLayout {
-            width: parent.width;
+            x: 0;
+            width: root.show-slot-editor ? parent.width - root.slot-editor-width : parent.width;
             height: parent.height;
             padding: 0;
             spacing: 0;
@@ -366,6 +388,14 @@ export component AppWindow inherits Window {
                     slots: root.grid-slots;
                     edit-mode: root.edit-mode;
                     show-shortcuts: root.show-shortcut-labels;
+                    preview-index: root.show-slot-editor && root.slot-editor-row >= 0 ? root.slot-editor-row * root.grid-cols + root.slot-editor-col : -1;
+                    preview-label: root.slot-editor-label != "" ? root.slot-editor-label : root.slot-editor-auto-label;
+                    preview-kind: root.slot-editor-kind;
+                    preview-bg: root.slot-editor-color-brush;
+                    preview-use-photo: root.slot-editor-kind != "empty" && root.slot-editor-appearance == "image";
+                    preview-photo: root.slot-editor-photo-preview;
+                    preview-show-icon: root.slot-editor-kind != "empty" && root.slot-editor-appearance == "color" && root.slot-editor-icon != "";
+                    preview-icon: root.slot-editor-icon-preview;
                     slot-clicked(row, col) => { root.slot-clicked(row, col); }
                     slot-moved(r1, c1, r2, c2) => { root.slot-moved(r1, c1, r2, c2); }
                 }
@@ -398,8 +428,13 @@ export component AppWindow inherits Window {
     }
 
     if root.show-slot-editor: SlotEditor {
-        width: 100%;
+        x: parent.width - root.slot-editor-width;
+        width: root.slot-editor-width;
         height: 100%;
+        editing-row: root.slot-editor-row;
+        editing-col: root.slot-editor-col;
+        tab <=> root.slot-editor-tab;
+        auto-label: root.slot-editor-auto-label;
         kind <=> root.slot-editor-kind;
         label <=> root.slot-editor-label;
         sound-title: root.slot-editor-sound-title;

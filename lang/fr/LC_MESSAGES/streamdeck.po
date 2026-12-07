@@ -1110,3 +1110,33 @@ msgstr "Rien"
 
 msgid "What it does"
 msgstr "Ce qu'elle fait"
+
+msgid "App"
+msgstr "Appli"
+
+msgid "Launch"
+msgstr "Lancer"
+
+msgid "Row {}, column {} · click another key to switch"
+msgstr "Ligne {}, colonne {} · cliquez une autre touche pour la modifier"
+
+msgid "App, website or file"
+msgstr "Appli, site ou fichier"
+
+msgid "This key does nothing yet. Choose what it does above. A name alone (Appearance tab) turns it into a label."
+msgstr "Cette touche ne fait rien pour l'instant. Choisissez ce qu'elle fait ci-dessus. Un nom seul (onglet Apparence) en fait une étiquette."
+
+msgid "Empty: shows « {} »"
+msgstr "Vide : affiche « {} »"
+
+msgid "Empty: no name shown"
+msgstr "Vide : aucun nom affiché"
+
+msgid "Background"
+msgstr "Fond"
+
+msgid "Keyboard key"
+msgstr "Touche du clavier"
+
+msgid "Clear the key"
+msgstr "Vider la touche"

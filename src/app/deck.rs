@@ -6,11 +6,13 @@ use super::*;
 impl Application {
     pub(super) fn handle_slot_click(&self, row: i32, col: i32) -> Result<()> {
         if is_home_slot(row, col) {
+            self.close_slot_editor_if_open();
             self.nav.borrow_mut().home(self.root_id.get());
             self.refresh_grid()?;
             return Ok(());
         }
         if !self.nav.borrow().is_at_root() && is_back_slot(row, col) {
+            self.close_slot_editor_if_open();
             self.nav.borrow_mut().pop();
             self.refresh_grid()?;
             return Ok(());
@@ -18,6 +20,8 @@ impl Application {
 
         if *self.edit_mode.borrow() {
             *self.editing_slot.borrow_mut() = Some((row, col));
+            self.ui.set_slot_editor_row(row);
+            self.ui.set_slot_editor_col(col);
             let slots = self.repo.list_slots(self.nav.borrow().current())?;
             let slot = slots.iter().find(|s| s.row == row && s.col == col);
             self.ui.set_slot_editor_label(
@@ -170,9 +174,12 @@ impl Application {
 
     pub(super) fn toggle_edit(&self) {
         // Le bandeau de la barre du haut explique le mode : pas de message en plus.
-        let mut m = self.edit_mode.borrow_mut();
-        *m = !*m;
-        self.ui.set_edit_mode(*m);
+        let on = !*self.edit_mode.borrow();
+        *self.edit_mode.borrow_mut() = on;
+        self.ui.set_edit_mode(on);
+        if !on {
+            self.close_slot_editor_if_open();
+        }
     }
 
     /// Glisser-déposer en mode édition : déplace la touche (échange avec la case d'arrivée).
@@ -186,12 +193,15 @@ impl Application {
             )));
             return Ok(());
         }
+        // La touche en cours de modification a pu changer de place : l'éditeur se referme.
+        self.close_slot_editor_if_open();
         let page_id = self.nav.borrow().current();
         self.repo.swap_slots(page_id, from, to)?;
         self.refresh_grid()
     }
 
     pub(super) fn nav_back(&self) -> Result<()> {
+        self.close_slot_editor_if_open();
         self.nav.borrow_mut().pop();
         self.refresh_grid()
     }
@@ -201,6 +211,7 @@ impl Application {
         if index < 0 {
             return Ok(());
         }
+        self.close_slot_editor_if_open();
         self.nav.borrow_mut().truncate(index as usize + 1);
         self.refresh_grid()
     }

@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { IconButton, Button2, PanelHeader, Segmented, NavItem, FieldLabel, SlimSlider, Switch } from "controls.slint";
+import { IconButton, Button2, Segmented, FieldLabel, SlimSlider, Switch } from "controls.slint";
 import { SoundButton } from "grid.slint";
 import { LibraryItem, SoundRow } from "library-panel.slint";
 import { ComboBox, LineEdit, ListView, ScrollView } from "std-widgets.slint";
@@ -217,8 +217,75 @@ component ObsNameField inherits HorizontalLayout {
     }
 }
 
-// Éditeur de touche : aperçu + type à gauche, réglages à droite, raccourci dans « Avancé ».
+// Famille de touches (Son, Dossier, Lancer, OBS, Alarme) : grande tuile icône + nom.
+component FamilyTile inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 58px;
+    border-radius: Theme.radius;
+    background: root.selected ? Theme.accent.with-alpha(0.16) : touch.has-hover ? Theme.surface-2 : Theme.surface-1;
+    border-width: 1px;
+    border-color: root.selected ? Theme.accent : Theme.border;
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 20px;
+                height: 20px;
+                colorize: root.selected ? Theme.accent : Theme.text-2;
+            }
+        }
+        Text {
+            text: root.text;
+            color: root.selected ? Theme.text : Theme.text-2;
+            font-size: Theme.font-xs;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Onglet (Action / Apparence) souligné quand il est actif.
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked;
+
+    height: 36px;
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.text;
+        color: root.selected ? Theme.text : touch.has-hover ? Theme.text : Theme.text-2;
+        font-size: Theme.font-md;
+        font-weight: root.selected ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 0;
+        y: parent.height - 2px;
+        width: parent.width;
+        height: 2px;
+        background: root.selected ? Theme.accent : transparent;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// Éditeur de touche, panneau à droite de la grille : famille en haut, onglets Action / Apparence.
+// La touche modifiée se met à jour en direct dans la grille (calculé dans app-window.slint).
 export component SlotEditor inherits Rectangle {
+    // Case modifiée (pour le sous-titre)
+    in property <int> editing-row;
+    in property <int> editing-col;
+    in-out property <int> tab: 0;
     // Contenu de la touche
     in-out property <string> kind: "empty";
     in-out property <string> label;
@@ -281,7 +348,11 @@ export component SlotEditor inherits Rectangle {
     callback obs-refresh();
     callback obs-scene-chosen(string);
 
-    private property <bool> advanced-open: false;
+    // Nom affiché quand le champ Nom est vide (réglage « Touches sans nom », calculé par la fenêtre).
+    in property <string> auto-label;
+    out property <string> shown-label: root.label != "" ? root.label : root.auto-label;
+    out property <bool> shown-use-photo: root.kind != "empty" && root.appearance == "image";
+    out property <bool> shown-show-icon: root.kind != "empty" && root.appearance == "color" && root.icon-name != "";
 
     callback close();
     callback save();
@@ -307,621 +378,661 @@ export component SlotEditor inherits Rectangle {
 
     background: Theme.bg;
 
-    HorizontalLayout {
-        // --- Colonne gauche : aperçu en direct + type ---
+    // Séparation avec la grille
+    Rectangle {
+        x: 0;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding-left: 1px;
+
+        // --- En-tête : petit aperçu, titre, fermer ---
         Rectangle {
-            width: 176px;
-            background: Theme.surface-1;
-            VerticalLayout {
-                padding: Theme.sp-3;
-                spacing: 2px;
-                FieldLabel { text: @tr("Preview"); }
-                HorizontalLayout {
+            height: 56px;
+            TouchArea {
+                pointer-event(e) => {
+                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                        root.drag();
+                    }
+                }
+            }
+            HorizontalLayout {
+                padding-left: Theme.sp-3;
+                padding-right: Theme.sp-2;
+                spacing: Theme.sp-3;
+                VerticalLayout {
                     alignment: center;
-                    padding-top: Theme.sp-2;
-                    padding-bottom: Theme.sp-3;
                     Rectangle {
-                        width: 96px;
-                        height: 96px;
+                        width: 40px;
+                        height: 40px;
                         SoundButton {
-                            label: root.label;
+                            label: root.shown-label;
                             kind-type: root.kind;
                             bg-color: root.color-brush;
-                            use-slot-photo: root.kind != "empty" && root.appearance == "image";
+                            use-slot-photo: root.shown-use-photo;
                             slot-photo: root.photo-preview;
-                            show-slot-icon: root.kind != "empty" && root.appearance == "color" && root.icon-name != "";
+                            show-slot-icon: root.shown-show-icon;
                             slot-icon: root.icon-preview;
                             show-shortcut: false;
                         }
                     }
                 }
-                FieldLabel { text: @tr("Key type"); }
-                NavItem {
-                    text: @tr("Empty");
-                    icon: @image-url("icons/ui/circle-off.svg");
-                    selected: root.kind == "empty";
-                    clicked => {
-                        // Vider la touche efface aussi son nom (on peut en retaper un : étiquette).
-                        if (root.kind != "empty") { root.label = ""; }
-                        root.set-kind("empty");
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: @tr("Configure key");
+                        color: Theme.text;
+                        font-size: Theme.font-lg;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: @tr("Row {}, column {} · click another key to switch", root.editing-row + 1, root.editing-col + 1);
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        overflow: elide;
                     }
                 }
-                NavItem {
-                    text: @tr("Sound");
-                    icon: @image-url("icons/ui/music.svg");
-                    selected: root.kind == "sound";
-                    clicked => { root.set-kind("sound"); }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/ui/x.svg");
+                        clicked => { root.close(); }
+                    }
                 }
-                NavItem {
-                    text: @tr("Folder");
-                    icon: @image-url("icons/ui/folder.svg");
-                    selected: root.kind == "folder";
-                    clicked => { root.set-kind("folder"); }
+            }
+        }
+
+        // --- Familles ---
+        HorizontalLayout {
+            padding-left: Theme.sp-3;
+            padding-right: Theme.sp-3;
+            padding-bottom: Theme.sp-2;
+            spacing: 6px;
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: @tr("Sound");
+                icon: @image-url("icons/ui/music.svg");
+                selected: root.kind == "sound";
+                clicked => { root.set-kind("sound"); }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: @tr("Folder");
+                icon: @image-url("icons/ui/folder.svg");
+                selected: root.kind == "folder";
+                clicked => { root.set-kind("folder"); }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: @tr("Launch");
+                icon: @image-url("icons/ui/rocket.svg");
+                selected: root.kind == "app" || root.kind == "script";
+                clicked => {
+                    if (root.kind != "app" && root.kind != "script") { root.set-kind("app"); }
                 }
-                NavItem {
-                    text: "Script";
-                    icon: @image-url("icons/ui/terminal.svg");
-                    selected: root.kind == "script";
-                    clicked => { root.set-kind("script"); }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: "OBS";
+                icon: @image-url("icons/ui/broadcast.svg");
+                selected: root.kind == "obs";
+                clicked => { root.set-kind("obs"); }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
+                text: @tr("Alarm");
+                icon: @image-url("icons/ui/alarm.svg");
+                selected: root.kind == "alarm";
+                clicked => { root.set-kind("alarm"); }
+            }
+        }
+
+        // --- Onglets ---
+        Rectangle {
+            height: 37px;
+            HorizontalLayout {
+                padding-left: Theme.sp-3;
+                padding-right: Theme.sp-3;
+                height: 36px;
+                TabButton {
+                    horizontal-stretch: 1;
+                    text: @tr("Action");
+                    selected: root.tab == 0;
+                    clicked => { root.tab = 0; }
                 }
-                NavItem {
-                    text: @tr("Alarm");
-                    icon: @image-url("icons/ui/alarm.svg");
-                    selected: root.kind == "alarm";
-                    clicked => { root.set-kind("alarm"); }
+                TabButton {
+                    horizontal-stretch: 1;
+                    text: @tr("Appearance");
+                    selected: root.tab == 1;
+                    clicked => { root.tab = 1; }
                 }
-                NavItem {
-                    text: @tr("Application");
-                    icon: @image-url("icons/ui/rocket.svg");
-                    selected: root.kind == "app";
-                    clicked => { root.set-kind("app"); }
-                }
-                NavItem {
-                    text: "OBS";
-                    icon: @image-url("icons/ui/broadcast.svg");
-                    selected: root.kind == "obs";
-                    clicked => { root.set-kind("obs"); }
-                }
-                Rectangle { vertical-stretch: 1; }
             }
             Rectangle {
-                x: parent.width - 1px;
-                width: 1px;
+                y: parent.height - 1px;
+                height: 1px;
                 background: Theme.border;
             }
         }
 
-        // --- Colonne droite ---
-        VerticalLayout {
-            horizontal-stretch: 1;
-            PanelHeader {
-                title: @tr("Configure key");
-                close => { root.close(); }
-                drag => { root.drag(); }
-            }
-
-            // Nom de la touche : toujours visible, quel que soit le type (hors défilement).
+        ScrollView {
+            vertical-stretch: 1;
             VerticalLayout {
-                vertical-stretch: 0;
-                padding-left: Theme.sp-4;
-                padding-right: Theme.sp-4;
+                padding: Theme.sp-4;
                 padding-top: Theme.sp-3;
-                padding-bottom: Theme.sp-2;
-                spacing: 6px;
-                FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
-                HorizontalLayout {
-                    spacing: Theme.sp-2;
-                    LineEdit {
-                        horizontal-stretch: 1;
-                        text <=> root.label;
-                        placeholder-text: root.kind == "folder" ? @tr("Music")
-                            : root.kind == "empty" ? @tr("No name")
-                            : @tr("Applause");
-                    }
-                    if root.label != "": VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            icon: @image-url("icons/ui/x.svg");
-                            clicked => { root.label = ""; }
-                        }
-                    }
-                }
-                Rectangle {
-                    height: 1px;
-                    background: Theme.border;
-                }
-            }
+                spacing: Theme.sp-3;
+                alignment: start;
 
-            ScrollView {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    padding: Theme.sp-4;
-                    padding-top: Theme.sp-2;
-                    spacing: Theme.sp-3;
+                // ================= Onglet Action =================
+                if root.tab == 0 && root.kind == "empty": Text {
+                    text: @tr("This key does nothing yet. Choose what it does above. A name alone (Appearance tab) turns it into a label.");
+                    color: Theme.text-2;
+                    font-size: Theme.font-md;
+                    wrap: word-wrap;
+                }
+
+                // ----- Lancer : appli / site / fichier ou script -----
+                if root.tab == 0 && (root.kind == "app" || root.kind == "script"): HorizontalLayout {
                     alignment: start;
-
-                    if root.kind == "empty": Text {
-                        text: @tr("This key does nothing. Choose a type on the left to give it an action. A name alone turns it into a label.");
-                        color: Theme.text-2;
-                        font-size: Theme.font-md;
-                        wrap: word-wrap;
+                    Segmented {
+                        options: [@tr("App, website or file"), "Script"];
+                        index: root.kind == "script" ? 1 : 0;
+                        selected(i) => { root.set-kind(i == 1 ? "script" : "app"); }
                     }
+                }
 
-                    if root.kind == "folder": Text {
+                // ----- Dossier -----
+                if root.tab == 0 && root.kind == "folder": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Folder name"); }
+                    LineEdit {
+                        text <=> root.label;
+                        placeholder-text: @tr("Music");
+                    }
+                    Text {
                         text: @tr("Saving creates the sub-menu. In play mode, click the key to open it.");
                         color: Theme.text-3;
                         font-size: Theme.font-xs;
                         wrap: word-wrap;
                     }
+                }
 
-                    // ===== Application =====
-                    if root.kind == "app": VerticalLayout {
-                        spacing: 6px;
-                        FieldLabel {
-                            text: root.app-target == "" ? @tr("Application — pick one in the list") : @tr("Opens: {}", root.app-name);
+                // ----- Application -----
+                if root.tab == 0 && root.kind == "app": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel {
+                        text: root.app-target == "" ? @tr("Application — pick one in the list") : @tr("Opens: {}", root.app-name);
+                    }
+                    AppPicker {
+                        items: root.apps;
+                        loading: root.apps-loading;
+                        selected-target: root.app-target;
+                        query <=> root.app-query;
+                        hidden-count: root.apps-hidden-count;
+                        show-all <=> root.apps-show-all;
+                        search(t) => { root.app-search(t); }
+                        pick(t, n) => { root.app-pick(t, n); }
+                        browse => { root.app-browse(); }
+                        set-hidden(t, h) => { root.app-set-hidden(t, h); }
+                    }
+                    FieldLabel { text: @tr("Or a website, a file or a folder"); }
+                    LineEdit {
+                        text <=> root.app-custom;
+                        placeholder-text: @tr("https://… or C:\\…");
+                        edited(t) => { root.app-custom-entered(t); }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        VerticalLayout {
+                            alignment: center;
+                            Switch { checked <=> root.app-focus; }
                         }
-                        AppPicker {
-                            items: root.apps;
-                            loading: root.apps-loading;
-                            selected-target: root.app-target;
-                            query <=> root.app-query;
-                            hidden-count: root.apps-hidden-count;
-                            show-all <=> root.apps-show-all;
-                            search(t) => { root.app-search(t); }
-                            pick(t, n) => { root.app-pick(t, n); }
-                            browse => { root.app-browse(); }
-                            set-hidden(t, h) => { root.app-set-hidden(t, h); }
+                        Text {
+                            text: @tr("If it's already open, bring its window to the front instead of opening another one");
+                            color: Theme.text-2;
+                            font-size: Theme.font-sm;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
                         }
-                        FieldLabel { text: @tr("Or a website, a file or a folder"); }
+                    }
+                    Text {
+                        text: @tr("Tip: in edit mode, you can also drag a shortcut from the desktop or the Start menu onto a key.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ----- Script -----
+                if root.tab == 0 && root.kind == "script": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Interpreter"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: ["PowerShell", "CMD", "Bash", "Python"];
+                            index: root.script-shell == "cmd" ? 1 : root.script-shell == "bash" ? 2 : root.script-shell == "python" ? 3 : 0;
+                            selected(i) => {
+                                root.set-script-shell(i == 1 ? "cmd" : i == 2 ? "bash" : i == 3 ? "python" : "powershell");
+                            }
+                        }
+                    }
+                    FieldLabel { text: @tr("Script file"); }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
                         LineEdit {
-                            text <=> root.app-custom;
-                            placeholder-text: @tr("https://… or C:\\…");
-                            edited(t) => { root.app-custom-entered(t); }
+                            horizontal-stretch: 1;
+                            text <=> root.script;
+                            placeholder-text: "C:\\scripts\\action.ps1";
                         }
-                        HorizontalLayout {
-                            spacing: Theme.sp-2;
-                            VerticalLayout {
-                                alignment: center;
-                                Switch { checked <=> root.app-focus; }
-                            }
-                            Text {
-                                text: @tr("If it's already open, bring its window to the front instead of opening another one");
-                                color: Theme.text-2;
-                                font-size: Theme.font-sm;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
-                                horizontal-stretch: 1;
-                            }
-                        }
-                        Text {
-                            text: @tr("Tip: in edit mode, you can also drag a shortcut from the desktop or the Start menu onto a key.");
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
+                        Button2 {
+                            text: @tr("Browse");
+                            clicked => { root.browse-script(); }
                         }
                     }
+                }
 
-                    // ===== OBS =====
-                    if root.kind == "obs": VerticalLayout {
-                        spacing: 6px;
-                        Rectangle {
-                            border-radius: Theme.radius-sm;
-                            background: root.obs-ok ? Theme.success.with-alpha(0.12) : Theme.surface-1;
-                            HorizontalLayout {
-                                padding: Theme.sp-2;
-                                padding-left: Theme.sp-3;
-                                spacing: Theme.sp-2;
-                                Text {
-                                    horizontal-stretch: 1;
-                                    text: root.obs-loading ? @tr("Connecting to OBS…") : root.obs-status;
-                                    color: root.obs-ok ? Theme.text : Theme.text-2;
-                                    font-size: Theme.font-xs;
-                                    wrap: word-wrap;
-                                    vertical-alignment: center;
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    IconButton {
-                                        icon: @image-url("icons/ui/refresh.svg");
-                                        clicked => { root.obs-refresh(); }
-                                    }
-                                }
-                            }
-                        }
-                        FieldLabel { text: @tr("Action"); }
-                        ComboBox {
-                            model: [
-                                @tr("Switch to a scene"),
-                                @tr("Mute / unmute an audio input"),
-                                @tr("Show / hide a source"),
-                                @tr("Start / stop the live stream"),
-                                @tr("Start / stop recording"),
-                                @tr("Pause / resume recording"),
-                                @tr("Virtual camera on / off"),
-                                @tr("Save the replay buffer"),
-                            ];
-                            current-index: root.obs-action == "mute" ? 1 : root.obs-action == "source" ? 2
-                                : root.obs-action == "stream" ? 3 : root.obs-action == "record" ? 4
-                                : root.obs-action == "record_pause" ? 5 : root.obs-action == "virtualcam" ? 6
-                                : root.obs-action == "replay_save" ? 7 : 0;
-                            selected(_) => {
-                                root.obs-action = self.current-index == 1 ? "mute" : self.current-index == 2 ? "source"
-                                    : self.current-index == 3 ? "stream" : self.current-index == 4 ? "record"
-                                    : self.current-index == 5 ? "record_pause" : self.current-index == 6 ? "virtualcam"
-                                    : self.current-index == 7 ? "replay_save" : "scene";
-                            }
-                        }
-                        if root.obs-action == "scene" || root.obs-action == "source": FieldLabel { text: @tr("Scene"); }
-                        if root.obs-action == "scene" || root.obs-action == "source": ObsNameField {
-                            options: root.obs-scenes;
-                            value <=> root.obs-target;
-                            placeholder: @tr("Scene name, exactly as in OBS");
-                            chosen(v) => { root.obs-scene-chosen(v); }
-                        }
-                        if root.obs-action == "source": FieldLabel { text: @tr("Source"); }
-                        if root.obs-action == "source": ObsNameField {
-                            options: root.obs-sources;
-                            value <=> root.obs-source;
-                            placeholder: @tr("Source name, exactly as in OBS");
-                        }
-                        if root.obs-action == "mute": FieldLabel { text: @tr("Audio input"); }
-                        if root.obs-action == "mute": ObsNameField {
-                            options: root.obs-inputs;
-                            value <=> root.obs-target;
-                            placeholder: @tr("Input name (Mic/Aux…), exactly as in OBS");
-                        }
-                        Text {
-                            text: root.obs-action == "scene" ? @tr("OBS switches to this scene.")
-                                : root.obs-action == "mute" ? @tr("Each press mutes or unmutes this input.")
-                                : root.obs-action == "source" ? @tr("Each press shows or hides this source in the scene.")
-                                : root.obs-action == "replay_save" ? @tr("Saves the last seconds (the replay buffer must be started in OBS).")
-                                : @tr("Each press starts or stops it.");
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    // ===== Son =====
-                    if root.kind == "sound": VerticalLayout {
-                        spacing: 6px;
-                        FieldLabel {
-                            text: root.sound-title == "" ? @tr("Sound — pick one in the list") : @tr("Sound: {}", root.sound-title);
-                        }
-                        SoundPicker {
-                            items: root.sounds;
-                            selected-id: root.sound-id;
-                            query <=> root.sound-query;
-                            search(t) => { root.sound-search(t); }
-                            pick(id) => { root.sound-pick(id); }
-                            play(id) => { root.sound-play(id); }
-                            import-file => { root.sound-import(); }
-                        }
-                        FieldLabel { text: @tr("If you press again while it plays"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("General setting"), @tr("Restart"), @tr("Layer"), @tr("Stop it")];
-                                index: root.repeat-mode == "restart" ? 1 : root.repeat-mode == "overlap" ? 2 : root.repeat-mode == "toggle" ? 3 : 0;
-                                selected(i) => {
-                                    root.repeat-mode = i == 1 ? "restart" : i == 2 ? "overlap" : i == 3 ? "toggle" : "default";
-                                }
-                            }
-                        }
-                        Text {
-                            text: root.repeat-mode == "restart" ? @tr("The sound starts again from the beginning.")
-                                : root.repeat-mode == "overlap" ? @tr("A new copy plays on top of the one already playing.")
-                                : root.repeat-mode == "toggle" ? @tr("Pressing again stops the sound — handy for music.")
-                                : @tr("Follows Settings → Audio → If a sound is already playing.");
-                            color: Theme.text-3;
-                            font-size: Theme.font-xs;
-                            wrap: word-wrap;
-                        }
-
-                        // ----- Lecture : volume, boucle, fondus -----
-                        FieldLabel { text: @tr("Volume of this key: {}%", Math.round(root.volume * 100)); }
-                        HorizontalLayout {
-                            SlimSlider {
-                                horizontal-stretch: 1;
-                                value: root.volume / 1.5;
-                                changed(v) => { root.volume = Math.round(v * 150) / 100; }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: Theme.sp-2;
-                            VerticalLayout {
-                                alignment: center;
-                                Switch { checked <=> root.looping; }
-                            }
-                            Text {
-                                text: @tr("Loop until you press Stop (or the key again in « Stop » mode)");
-                                color: Theme.text-2;
-                                font-size: Theme.font-sm;
-                                vertical-alignment: center;
-                                wrap: word-wrap;
-                                horizontal-stretch: 1;
-                            }
-                        }
-                        FieldLabel { text: @tr("Fade in"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
-                                index: root.fade-in == 500 ? 1 : root.fade-in == 1000 ? 2 : root.fade-in == 2000 ? 3 : root.fade-in == 3000 ? 4 : 0;
-                                selected(i) => { root.fade-in = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
-                            }
-                        }
-                        FieldLabel { text: @tr("Fade out (on Stop and at the end)"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
-                                index: root.fade-out == 500 ? 1 : root.fade-out == 1000 ? 2 : root.fade-out == 2000 ? 3 : root.fade-out == 3000 ? 4 : 0;
-                                selected(i) => { root.fade-out = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
-                            }
-                        }
-                    }
-
-                    // ===== Script =====
-                    if root.kind == "script": VerticalLayout {
-                        spacing: 6px;
-                        FieldLabel { text: @tr("Interpreter"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: ["PowerShell", "CMD", "Bash", "Python"];
-                                index: root.script-shell == "cmd" ? 1 : root.script-shell == "bash" ? 2 : root.script-shell == "python" ? 3 : 0;
-                                selected(i) => {
-                                    root.set-script-shell(i == 1 ? "cmd" : i == 2 ? "bash" : i == 3 ? "python" : "powershell");
-                                }
-                            }
-                        }
-                        FieldLabel { text: @tr("Script file"); }
-                        HorizontalLayout {
-                            spacing: Theme.sp-2;
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                text <=> root.script;
-                                placeholder-text: "C:\\scripts\\action.ps1";
-                            }
-                            Button2 {
-                                text: @tr("Browse");
-                                clicked => { root.browse-script(); }
-                            }
-                        }
-                    }
-
-                    // ===== Alarme =====
-                    if root.kind == "alarm": VerticalLayout {
-                        spacing: 6px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("At a time"), @tr("Timer")];
-                                index: root.alarm-mode == "timer" ? 1 : 0;
-                                selected(i) => { root.set-alarm-mode(i == 1 ? "timer" : "clock"); }
-                            }
-                        }
-                        if root.alarm-mode == "clock": HorizontalLayout {
-                            spacing: Theme.sp-2;
-                            alignment: start;
-                            FieldLabel { text: @tr("Rings at"); vertical-alignment: center; }
-                            ComboBox {
-                                width: 76px;
-                                model: root.hour-options;
-                                current-index <=> root.alarm-hour-index;
-                            }
-                            Text { text: ":"; color: Theme.text-2; vertical-alignment: center; }
-                            ComboBox {
-                                width: 76px;
-                                model: root.minute-options;
-                                current-index <=> root.alarm-minute-index;
-                            }
-                        }
-                        if root.alarm-mode == "timer": HorizontalLayout {
-                            spacing: Theme.sp-2;
-                            alignment: start;
-                            for p in root.alarm-presets: Button2 {
-                                text: p + " min";
-                                variant: root.alarm-minutes == p ? "primary" : "secondary";
-                                clicked => {
-                                    root.alarm-minutes = p;
-                                    root.alarm-minutes-text = "" + p;
-                                }
-                            }
-                            LineEdit {
-                                width: 90px;
-                                text <=> root.alarm-minutes-text;
-                                placeholder-text: @tr("other");
-                            }
-                        }
-                        FieldLabel {
-                            text: root.sound-title == "" ? @tr("Alarm sound — pick one in the list") : @tr("Alarm sound: {}", root.sound-title);
-                        }
-                        SoundPicker {
-                            items: root.sounds;
-                            selected-id: root.sound-id;
-                            query <=> root.sound-query;
-                            search(t) => { root.sound-search(t); }
-                            pick(id) => { root.sound-pick(id); }
-                            play(id) => { root.sound-play(id); }
-                            import-file => { root.sound-import(); }
-                        }
-                        HorizontalLayout {
-                            alignment: start;
-                            Button2 {
-                                text: @tr("Test the alarm");
-                                has-icon: true;
-                                icon: @image-url("icons/ui/alarm.svg");
-                                clicked => { root.test-alarm(); }
-                            }
-                        }
-                    }
-
-                    // ===== Apparence =====
-                    if root.kind != "empty": VerticalLayout {
-                        spacing: 6px;
-                        FieldLabel { text: @tr("Appearance"); }
-                        HorizontalLayout {
-                            alignment: start;
-                            Segmented {
-                                options: [@tr("Color and icon"), @tr("Image")];
-                                index: root.appearance == "image" ? 1 : 0;
-                                selected(i) => { root.set-appearance(i == 1 ? "image" : "color"); }
-                            }
-                        }
-                        if root.appearance == "color": HorizontalLayout {
-                            spacing: Theme.sp-3;
-                            alignment: start;
-                            padding-top: 4px;
-                            Rectangle {
-                                width: 40px;
-                                height: 40px;
-                                border-radius: Theme.radius;
-                                background: root.color-brush;
-                                border-width: 2px;
-                                border-color: color-touch.has-hover ? Theme.accent : Theme.border-strong;
-                                color-touch := TouchArea { clicked => { root.open-color-picker(); } }
-                            }
-                            Text { text: @tr("Color"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
-                            Rectangle {
-                                width: 40px;
-                                height: 40px;
-                                border-radius: Theme.radius;
-                                background: Theme.surface-2;
-                                border-width: 2px;
-                                border-color: icon-touch.has-hover ? Theme.accent : Theme.border-strong;
-                                Image {
-                                    source: root.icon-preview;
-                                    width: 24px;
-                                    height: 24px;
-                                    x: (parent.width - self.width) / 2;
-                                    y: (parent.height - self.height) / 2;
-                                }
-                                icon-touch := TouchArea { clicked => { root.open-icon-picker(); } }
-                            }
-                            Text { text: @tr("Icon"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
-                        }
-                        if root.appearance == "image": VerticalLayout {
-                            spacing: Theme.sp-2;
-                            padding-top: 4px;
-                            HorizontalLayout {
-                                spacing: Theme.sp-2;
-                                alignment: start;
-                                Button2 {
-                                    text: @tr("File");
-                                    has-icon: true;
-                                    icon: @image-url("icons/ui/plus.svg");
-                                    clicked => { root.import-image-file(); }
-                                }
-                                Button2 {
-                                    text: @tr("Image library");
-                                    has-icon: true;
-                                    icon: @image-url("icons/ui/photo.svg");
-                                    clicked => { root.open-image-library(); }
-                                }
-                                Button2 {
-                                    text: @tr("Clear");
-                                    clicked => { root.clear-image(); }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: Theme.sp-2;
-                                url-input := LineEdit {
-                                    horizontal-stretch: 1;
-                                    text <=> root.image-url;
-                                    placeholder-text: @tr("Or paste an image link (https://…)");
-                                    accepted => { root.import-image-url(self.text); }
-                                }
-                                Button2 {
-                                    text: @tr("Download");
-                                    clicked => { root.import-image-url(url-input.text); }
-                                }
-                            }
-                        }
-                    }
-
-                    // ===== Avancé : raccourci clavier =====
+                // ----- OBS -----
+                if root.tab == 0 && root.kind == "obs": VerticalLayout {
+                    spacing: 6px;
                     Rectangle {
-                        height: 32px;
-                        border-radius: Theme.radius;
-                        background: adv-touch.has-hover ? Theme.surface-2 : transparent;
+                        border-radius: Theme.radius-sm;
+                        background: root.obs-ok ? Theme.success.with-alpha(0.12) : Theme.surface-1;
                         HorizontalLayout {
-                            padding-left: 4px;
-                            spacing: 6px;
-                            VerticalLayout {
-                                alignment: center;
-                                Image {
-                                    source: root.advanced-open ? @image-url("icons/ui/chevron-down.svg") : @image-url("icons/ui/chevron-right.svg");
-                                    width: 16px;
-                                    height: 16px;
-                                    colorize: Theme.text-2;
-                                }
-                            }
-                            Text {
-                                text: @tr("Advanced — keyboard shortcut ({})", root.shortcut-label);
-                                color: Theme.text-2;
-                                font-size: Theme.font-sm;
-                                vertical-alignment: center;
-                            }
-                        }
-                        adv-touch := TouchArea { clicked => { root.advanced-open = !root.advanced-open; } }
-                    }
-                    if root.advanced-open || root.shortcut-capturing || root.shortcut-error != "": VerticalLayout {
-                        spacing: 6px;
-                        HorizontalLayout {
+                            padding: Theme.sp-2;
+                            padding-left: Theme.sp-3;
                             spacing: Theme.sp-2;
                             Text {
                                 horizontal-stretch: 1;
-                                text: root.shortcut-capturing ? @tr("Press a key…") : @tr("Key: {}", root.shortcut-label);
-                                color: root.shortcut-capturing ? Theme.accent : Theme.text;
-                                font-size: Theme.font-md;
+                                text: root.obs-loading ? @tr("Connecting to OBS…") : root.obs-status;
+                                color: root.obs-ok ? Theme.text : Theme.text-2;
+                                font-size: Theme.font-xs;
+                                wrap: word-wrap;
                                 vertical-alignment: center;
                             }
-                            Button2 {
-                                text: @tr("Change");
-                                variant: root.shortcut-capturing ? "primary" : "secondary";
-                                clicked => { root.shortcut-capture(); }
-                            }
-                            Button2 {
-                                text: @tr("Default");
-                                clicked => { root.shortcut-default(); }
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    icon: @image-url("icons/ui/refresh.svg");
+                                    clicked => { root.obs-refresh(); }
+                                }
                             }
                         }
-                        if root.shortcut-error != "": Text {
-                            text: root.shortcut-error;
-                            color: Theme.danger-text;
-                            font-size: Theme.font-xs;
+                    }
+                    FieldLabel { text: @tr("Action"); }
+                    ComboBox {
+                        model: [
+                            @tr("Switch to a scene"),
+                            @tr("Mute / unmute an audio input"),
+                            @tr("Show / hide a source"),
+                            @tr("Start / stop the live stream"),
+                            @tr("Start / stop recording"),
+                            @tr("Pause / resume recording"),
+                            @tr("Virtual camera on / off"),
+                            @tr("Save the replay buffer"),
+                        ];
+                        current-index: root.obs-action == "mute" ? 1 : root.obs-action == "source" ? 2
+                            : root.obs-action == "stream" ? 3 : root.obs-action == "record" ? 4
+                            : root.obs-action == "record_pause" ? 5 : root.obs-action == "virtualcam" ? 6
+                            : root.obs-action == "replay_save" ? 7 : 0;
+                        selected(_) => {
+                            root.obs-action = self.current-index == 1 ? "mute" : self.current-index == 2 ? "source"
+                                : self.current-index == 3 ? "stream" : self.current-index == 4 ? "record"
+                                : self.current-index == 5 ? "record_pause" : self.current-index == 6 ? "virtualcam"
+                                : self.current-index == 7 ? "replay_save" : "scene";
+                        }
+                    }
+                    if root.obs-action == "scene" || root.obs-action == "source": FieldLabel { text: @tr("Scene"); }
+                    if root.obs-action == "scene" || root.obs-action == "source": ObsNameField {
+                        options: root.obs-scenes;
+                        value <=> root.obs-target;
+                        placeholder: @tr("Scene name, exactly as in OBS");
+                        chosen(v) => { root.obs-scene-chosen(v); }
+                    }
+                    if root.obs-action == "source": FieldLabel { text: @tr("Source"); }
+                    if root.obs-action == "source": ObsNameField {
+                        options: root.obs-sources;
+                        value <=> root.obs-source;
+                        placeholder: @tr("Source name, exactly as in OBS");
+                    }
+                    if root.obs-action == "mute": FieldLabel { text: @tr("Audio input"); }
+                    if root.obs-action == "mute": ObsNameField {
+                        options: root.obs-inputs;
+                        value <=> root.obs-target;
+                        placeholder: @tr("Input name (Mic/Aux…), exactly as in OBS");
+                    }
+                    Text {
+                        text: root.obs-action == "scene" ? @tr("OBS switches to this scene.")
+                            : root.obs-action == "mute" ? @tr("Each press mutes or unmutes this input.")
+                            : root.obs-action == "source" ? @tr("Each press shows or hides this source in the scene.")
+                            : root.obs-action == "replay_save" ? @tr("Saves the last seconds (the replay buffer must be started in OBS).")
+                            : @tr("Each press starts or stops it.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ----- Son -----
+                if root.tab == 0 && root.kind == "sound": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel {
+                        text: root.sound-title == "" ? @tr("Sound — pick one in the list") : @tr("Sound: {}", root.sound-title);
+                    }
+                    SoundPicker {
+                        items: root.sounds;
+                        selected-id: root.sound-id;
+                        query <=> root.sound-query;
+                        search(t) => { root.sound-search(t); }
+                        pick(id) => { root.sound-pick(id); }
+                        play(id) => { root.sound-play(id); }
+                        import-file => { root.sound-import(); }
+                    }
+                    FieldLabel { text: @tr("If you press again while it plays"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("General setting"), @tr("Restart"), @tr("Layer"), @tr("Stop it")];
+                            index: root.repeat-mode == "restart" ? 1 : root.repeat-mode == "overlap" ? 2 : root.repeat-mode == "toggle" ? 3 : 0;
+                            selected(i) => {
+                                root.repeat-mode = i == 1 ? "restart" : i == 2 ? "overlap" : i == 3 ? "toggle" : "default";
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.repeat-mode == "restart" ? @tr("The sound starts again from the beginning.")
+                            : root.repeat-mode == "overlap" ? @tr("A new copy plays on top of the one already playing.")
+                            : root.repeat-mode == "toggle" ? @tr("Pressing again stops the sound — handy for music.")
+                            : @tr("Follows Settings → Audio → If a sound is already playing.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                    FieldLabel { text: @tr("Volume of this key: {}%", Math.round(root.volume * 100)); }
+                    HorizontalLayout {
+                        SlimSlider {
+                            horizontal-stretch: 1;
+                            value: root.volume / 1.5;
+                            changed(v) => { root.volume = Math.round(v * 150) / 100; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        VerticalLayout {
+                            alignment: center;
+                            Switch { checked <=> root.looping; }
+                        }
+                        Text {
+                            text: @tr("Loop until you press Stop (or the key again in « Stop » mode)");
+                            color: Theme.text-2;
+                            font-size: Theme.font-sm;
+                            vertical-alignment: center;
                             wrap: word-wrap;
+                            horizontal-stretch: 1;
                         }
+                    }
+                    FieldLabel { text: @tr("Fade in"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
+                            index: root.fade-in == 500 ? 1 : root.fade-in == 1000 ? 2 : root.fade-in == 2000 ? 3 : root.fade-in == 3000 ? 4 : 0;
+                            selected(i) => { root.fade-in = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
+                        }
+                    }
+                    FieldLabel { text: @tr("Fade out (on Stop and at the end)"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("None"), "0,5 s", "1 s", "2 s", "3 s"];
+                            index: root.fade-out == 500 ? 1 : root.fade-out == 1000 ? 2 : root.fade-out == 2000 ? 3 : root.fade-out == 3000 ? 4 : 0;
+                            selected(i) => { root.fade-out = i == 1 ? 500 : i == 2 ? 1000 : i == 3 ? 2000 : i == 4 ? 3000 : 0; }
+                        }
+                    }
+                }
+
+                // ----- Alarme -----
+                if root.tab == 0 && root.kind == "alarm": VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("At a time"), @tr("Timer")];
+                            index: root.alarm-mode == "timer" ? 1 : 0;
+                            selected(i) => { root.set-alarm-mode(i == 1 ? "timer" : "clock"); }
+                        }
+                    }
+                    if root.alarm-mode == "clock": HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        alignment: start;
+                        FieldLabel { text: @tr("Rings at"); vertical-alignment: center; }
+                        ComboBox {
+                            width: 76px;
+                            model: root.hour-options;
+                            current-index <=> root.alarm-hour-index;
+                        }
+                        Text { text: ":"; color: Theme.text-2; vertical-alignment: center; }
+                        ComboBox {
+                            width: 76px;
+                            model: root.minute-options;
+                            current-index <=> root.alarm-minute-index;
+                        }
+                    }
+                    if root.alarm-mode == "timer": HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        alignment: start;
+                        for p in root.alarm-presets: Button2 {
+                            text: p + " min";
+                            variant: root.alarm-minutes == p ? "primary" : "secondary";
+                            clicked => {
+                                root.alarm-minutes = p;
+                                root.alarm-minutes-text = "" + p;
+                            }
+                        }
+                        LineEdit {
+                            width: 80px;
+                            text <=> root.alarm-minutes-text;
+                            placeholder-text: @tr("other");
+                        }
+                    }
+                    FieldLabel {
+                        text: root.sound-title == "" ? @tr("Alarm sound — pick one in the list") : @tr("Alarm sound: {}", root.sound-title);
+                    }
+                    SoundPicker {
+                        items: root.sounds;
+                        selected-id: root.sound-id;
+                        query <=> root.sound-query;
+                        search(t) => { root.sound-search(t); }
+                        pick(id) => { root.sound-pick(id); }
+                        play(id) => { root.sound-play(id); }
+                        import-file => { root.sound-import(); }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button2 {
+                            text: @tr("Test the alarm");
+                            has-icon: true;
+                            icon: @image-url("icons/ui/alarm.svg");
+                            clicked => { root.test-alarm(); }
+                        }
+                    }
+                }
+
+                // ================= Onglet Apparence =================
+                if root.tab == 1: VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        LineEdit {
+                            horizontal-stretch: 1;
+                            text <=> root.label;
+                            placeholder-text: root.auto-label != "" ? @tr("Empty: shows « {} »", root.auto-label) : @tr("Empty: no name shown");
+                        }
+                        if root.label != "": VerticalLayout {
+                            alignment: center;
+                            IconButton {
+                                icon: @image-url("icons/ui/x.svg");
+                                clicked => { root.label = ""; }
+                            }
+                        }
+                    }
+                }
+
+                if root.tab == 1 && root.kind != "empty": VerticalLayout {
+                    spacing: 6px;
+                    padding-top: Theme.sp-2;
+                    FieldLabel { text: @tr("Background"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("Color and icon"), @tr("Image")];
+                            index: root.appearance == "image" ? 1 : 0;
+                            selected(i) => { root.set-appearance(i == 1 ? "image" : "color"); }
+                        }
+                    }
+                    if root.appearance == "color": HorizontalLayout {
+                        spacing: Theme.sp-3;
+                        alignment: start;
+                        padding-top: 4px;
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: Theme.radius;
+                            background: root.color-brush;
+                            border-width: 2px;
+                            border-color: color-touch.has-hover ? Theme.accent : Theme.border-strong;
+                            color-touch := TouchArea { clicked => { root.open-color-picker(); } }
+                        }
+                        Text { text: @tr("Color"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
+                        Rectangle {
+                            width: 40px;
+                            height: 40px;
+                            border-radius: Theme.radius;
+                            background: Theme.surface-2;
+                            border-width: 2px;
+                            border-color: icon-touch.has-hover ? Theme.accent : Theme.border-strong;
+                            Image {
+                                source: root.icon-preview;
+                                width: 24px;
+                                height: 24px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            icon-touch := TouchArea { clicked => { root.open-icon-picker(); } }
+                        }
+                        Text { text: @tr("Icon"); color: Theme.text-2; font-size: Theme.font-sm; vertical-alignment: center; }
+                    }
+                    if root.appearance == "image": VerticalLayout {
+                        spacing: Theme.sp-2;
+                        padding-top: 4px;
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            alignment: start;
+                            Button2 {
+                                text: @tr("File");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/plus.svg");
+                                clicked => { root.import-image-file(); }
+                            }
+                            Button2 {
+                                text: @tr("Image library");
+                                has-icon: true;
+                                icon: @image-url("icons/ui/photo.svg");
+                                clicked => { root.open-image-library(); }
+                            }
+                            Button2 {
+                                text: @tr("Clear");
+                                clicked => { root.clear-image(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.sp-2;
+                            url-input := LineEdit {
+                                horizontal-stretch: 1;
+                                text <=> root.image-url;
+                                placeholder-text: @tr("Or paste an image link (https://…)");
+                                accepted => { root.import-image-url(self.text); }
+                            }
+                            Button2 {
+                                text: @tr("Download");
+                                clicked => { root.import-image-url(url-input.text); }
+                            }
+                        }
+                    }
+                }
+
+                // Lettre du clavier qui déclenche la touche (grille au premier plan)
+                if root.tab == 1: VerticalLayout {
+                    spacing: 6px;
+                    padding-top: Theme.sp-2;
+                    FieldLabel { text: @tr("Keyboard key"); }
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.shortcut-capturing ? @tr("Press a key…") : @tr("Key: {}", root.shortcut-label);
+                            color: root.shortcut-capturing ? Theme.accent : Theme.text;
+                            font-size: Theme.font-md;
+                            vertical-alignment: center;
+                        }
+                        Button2 {
+                            text: @tr("Change");
+                            variant: root.shortcut-capturing ? "primary" : "secondary";
+                            clicked => { root.shortcut-capture(); }
+                        }
+                        Button2 {
+                            text: @tr("Default");
+                            clicked => { root.shortcut-default(); }
+                        }
+                    }
+                    if root.shortcut-error != "": Text {
+                        text: root.shortcut-error;
+                        color: Theme.danger-text;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
                     }
                 }
             }
+        }
 
-            // --- Pied : Annuler / Enregistrer ---
+        // --- Pied : Vider / Annuler / Enregistrer ---
+        Rectangle {
+            height: 56px;
+            background: Theme.surface-1;
             Rectangle {
-                height: 56px;
-                background: Theme.surface-1;
-                Rectangle {
-                    y: 0;
-                    height: 1px;
-                    background: Theme.border;
+                y: 0;
+                height: 1px;
+                background: Theme.border;
+            }
+            HorizontalLayout {
+                padding: Theme.sp-3;
+                spacing: Theme.sp-2;
+                if root.kind != "empty" || root.label != "": Button2 {
+                    text: @tr("Clear the key");
+                    has-icon: true;
+                    icon: @image-url("icons/ui/trash.svg");
+                    clicked => {
+                        root.label = "";
+                        root.set-kind("empty");
+                    }
                 }
-                HorizontalLayout {
-                    padding: Theme.sp-3;
-                    spacing: Theme.sp-2;
-                    alignment: end;
-                    Button2 {
-                        text: @tr("Cancel");
-                        clicked => { root.close(); }
-                    }
-                    Button2 {
-                        text: @tr("Save");
-                        variant: "primary";
-                        has-icon: true;
-                        icon: @image-url("icons/ui/check.svg");
-                        clicked => { root.save(); }
-                    }
+                Rectangle { horizontal-stretch: 1; }
+                Button2 {
+                    text: @tr("Cancel");
+                    clicked => { root.close(); }
+                }
+                Button2 {
+                    text: @tr("Save");
+                    variant: "primary";
+                    has-icon: true;
+                    icon: @image-url("icons/ui/check.svg");
+                    clicked => { root.save(); }
                 }
             }
         }

@@ -280,15 +280,27 @@ impl Application {
     }
 
     /// L'éditeur a une taille fixe (contenu qui défile) : la fenêtre ne saute plus selon le type.
+    /// Ouvre l'éditeur à droite de la grille : la fenêtre s'élargit, la grille reste visible
+    /// (un clic sur une autre touche la charge dans l'éditeur).
     pub(super) fn open_slot_editor(&self) {
-        self.resize_window_for_overlay(PANEL_W, PANEL_H);
+        self.window_size_before_overlay.borrow_mut().take();
         self.ui.set_library_query("".into());
         self.report(self.refresh_library());
         self.ui.set_show_slot_editor(true);
+        self.apply_compact_window_size();
+    }
+
+    pub(super) fn close_slot_editor_if_open(&self) {
+        if self.ui.get_show_slot_editor() {
+            self.close_slot_editor();
+        }
     }
 
     pub(super) fn close_slot_editor(&self) {
         self.ui.set_show_slot_editor(false);
+        *self.editing_slot.borrow_mut() = None;
+        self.ui.set_slot_editor_row(-1);
+        self.ui.set_slot_editor_col(-1);
         self.ui.set_show_image_library(false);
         self.ui.set_show_slot_color_picker(false);
         self.ui.set_show_slot_icon_picker(false);

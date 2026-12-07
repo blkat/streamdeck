@@ -177,6 +177,15 @@ export component DeckGrid inherits Rectangle {
     callback slot-clicked(int, int);
     // Glisser-déposer (mode édition) : case de départ → case d'arrivée.
     callback slot-moved(int, int, int, int);
+    // Touche en cours de modification (éditeur ouvert) : affichée avec les valeurs de l'éditeur.
+    in property <int> preview-index: -1;
+    in property <string> preview-label;
+    in property <string> preview-kind;
+    in property <brush> preview-bg;
+    in property <bool> preview-use-photo;
+    in property <image> preview-photo;
+    in property <bool> preview-show-icon;
+    in property <image> preview-icon;
 
     private property <length> gap: root.cols > 6 || root.rows > 4 ? 6px : Theme.key-gap;
     private property <length> key: clamp(
@@ -211,25 +220,36 @@ export component DeckGrid inherits Rectangle {
         property <int> r: floor(i / root.cols);
         property <int> c: mod(i, root.cols);
         property <SlotViewModel> slot: root.slots[i];
+        property <bool> pv: i == root.preview-index;
         width: root.key;
         height: root.key;
         x: root.x0 + self.c * (root.key + root.gap);
         y: root.y0 + self.r * (root.key + root.gap);
         opacity: root.dragging && i == root.drag-from ? 0.35 : 1;
         SoundButton {
-            label: slot.label;
-            kind-type: slot.kind;
-            bg-color: slot.bg-color;
-            use-slot-photo: slot.use-slot-photo;
-            slot-photo: slot.slot-photo;
-            show-slot-icon: slot.show-slot-icon;
-            slot-icon: slot.slot-icon;
+            label: pv ? root.preview-label : slot.label;
+            kind-type: pv ? root.preview-kind : slot.kind;
+            bg-color: pv ? root.preview-bg : slot.bg-color;
+            use-slot-photo: pv ? root.preview-use-photo : slot.use-slot-photo;
+            slot-photo: pv ? root.preview-photo : slot.slot-photo;
+            show-slot-icon: pv ? root.preview-show-icon : slot.show-slot-icon;
+            slot-icon: pv ? root.preview-icon : slot.slot-icon;
             alarm-armed: slot.alarm-armed;
             shortcut-label: slot.shortcut-label;
             // Sur de petites touches, la lettre de raccourci gêne la lecture du nom.
             show-shortcut: root.show-shortcuts && root.key >= 56px;
             edit-mode: root.edit-mode;
             clicked => { root.slot-clicked(slot.row, slot.col); }
+        }
+        // Contour de la touche en cours de modification
+        if pv: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-radius: Theme.key-radius + 3px;
+            border-width: 2px;
+            border-color: Theme.accent;
         }
         // Case d'arrivée pendant un glisser-déposer
         if root.dragging && i == root.drop-on && i != root.drag-from: Rectangle {

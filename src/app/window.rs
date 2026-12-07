@@ -124,9 +124,14 @@ impl Application {
     }
 
     /// Taille de la fenêtre principale calculée pour la grille choisie (touches de 72 px),
-    /// bornée pour rester à l'écran : au-delà, les touches rétrécissent.
+    /// bornée pour rester à l'écran : au-delà, les touches rétrécissent. Plus large quand
+    /// l'éditeur de touche est ouvert (panneau à droite, assez haut pour ses listes).
     pub(super) fn apply_compact_window_size(&self) {
-        let (w, h) = compact_window_size(crate::navigation::grid());
+        let (mut w, mut h) = compact_window_size(crate::navigation::grid());
+        if self.ui.get_show_slot_editor() {
+            w += SLOT_EDITOR_W;
+            h = h.max(SLOT_EDITOR_MIN_H);
+        }
         self.apply_window_logical_size(w, h);
     }
 

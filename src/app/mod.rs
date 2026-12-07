@@ -66,6 +66,9 @@ const COMPACT_WINDOW_H: u32 = 362;
 /// la fenêtre ne change pas de taille en passant de l'un à l'autre.
 const PANEL_W: u32 = 620;
 const PANEL_H: u32 = 460;
+/// Largeur du panneau de l'éditeur de touche (`slot-editor-width` dans app-window.slint).
+const SLOT_EDITOR_W: u32 = 440;
+const SLOT_EDITOR_MIN_H: u32 = 600;
 const IMAGE_LIBRARY_MODAL_W: u32 = 540;
 const IMAGE_LIBRARY_MODAL_H: u32 = 580;
 

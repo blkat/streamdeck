@@ -8,6 +8,8 @@ use crate::shortcuts::{effective_label, shortcut_label_for_cell};
 use crate::SlotViewModel;
 use slint::Image;
 use std::path::Path;
+use std::collections::HashMap;
+use std::sync::RwLock;
 
 const DEFAULT_BTN: (u8, u8, u8) = (0xff, 0x98, 0x00);
 const EMPTY_BTN: (u8, u8, u8) = (0x1f, 0x1f, 0x23);
@@ -32,6 +34,7 @@ pub fn build_grid_slots(
     base: &Path,
     db_slots: &[Slot],
     at_root: bool,
+    sound_titles: &HashMap<i64, String>,
 ) -> Vec<SlotViewModel> {
     // Taille choisie dans Réglages → Grille. Les touches enregistrées hors de cette
     // zone sont simplement masquées (elles réapparaissent si on agrandit la grille).
@@ -84,10 +87,7 @@ pub fn build_grid_slots(
             let (label, kind, kind_icon, bg, use_photo, photo, show_icon, icon_img, alarm_armed) =
                 match slot {
                 Some(s) => {
-                    let label = s
-                        .label
-                        .clone()
-                        .unwrap_or_else(|| default_label(s));
+                    let label = shown_label(s, sound_titles);
                     let default_hex = default_color_for_kind(s.kind);
                     let hex: &str = if s.kind == SlotKind::Alarm && s.alarm_armed {
                         "#00c853"
@@ -293,7 +293,7 @@ pub fn hex_for_slot_editor(slot: Option<&Slot>, kind: &str) -> String {
 
 /// Touches d'une page pour la page web du téléphone (mêmes couleurs, noms et images que la grille).
 /// Les cases vides sont omises.
-pub fn remote_keys(db_slots: &[Slot], at_root: bool) -> Vec<serde_json::Value> {
+pub fn remote_keys(db_slots: &[Slot], at_root: bool, sound_titles: &HashMap<i64, String>) -> Vec<serde_json::Value> {
     use crate::slot_image::is_image_file_name;
     use serde_json::json;
     let grid = crate::navigation::grid();
@@ -337,7 +337,7 @@ pub fn remote_keys(db_slots: &[Slot], at_root: bool) -> Vec<serde_json::Value> {
                 "r": row,
                 "c": col,
                 "k": kind_str(s),
-                "l": s.label.clone().filter(|l| !l.is_empty()).unwrap_or_else(|| default_label(s)),
+                "l": shown_label(s, sound_titles),
                 "bg": bg,
                 "photo": photo,
                 "iconImg": icon_img,
@@ -348,4 +348,106 @@ pub fn remote_keys(db_slots: &[Slot], at_root: bool) -> Vec<serde_json::Value> {
         }
     }
     keys
+}
+
+/// Ce qu'affiche une touche dont on a laissé le nom vide (Réglages → Grille et raccourcis).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnnamedLabel {
+    /// Rien : l'icône ou l'image seule.
+    Nothing,
+    /// Le type de touche : « Son », « Appli »…
+    Kind,
+    /// Ce qu'elle fait : titre du son, nom de l'appli, scène OBS, durée du minuteur…
+    Detail,
+}
+
+impl UnnamedLabel {
+    pub const SETTING: &'static str = "unnamed_key_label";
+
+    pub fn from_setting(s: &str) -> Self {
+        match s.trim() {
+            "nothing" => Self::Nothing,
+            "kind" => Self::Kind,
+            _ => Self::Detail,
+        }
+    }
+
+    pub fn as_setting(self) -> &'static str {
+        match self {
+            Self::Nothing => "nothing",
+            Self::Kind => "kind",
+            Self::Detail => "detail",
+        }
+    }
+
+    /// Position dans la liste des réglages.
+    pub fn index(self) -> i32 {
+        match self {
+            Self::Nothing => 0,
+            Self::Kind => 1,
+            Self::Detail => 2,
+        }
+    }
+
+    pub fn from_index(i: i32) -> Self {
+        match i {
+            0 => Self::Nothing,
+            1 => Self::Kind,
+            _ => Self::Detail,
+        }
+    }
+}
+
+static UNNAMED_LABEL: RwLock<UnnamedLabel> = RwLock::new(UnnamedLabel::Detail);
+
+pub fn unnamed_label() -> UnnamedLabel {
+    *UNNAMED_LABEL.read().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn set_unnamed_label(mode: UnnamedLabel) {
+    if let Ok(mut m) = UNNAMED_LABEL.write() {
+        *m = mode;
+    }
+}
+
+/// Nom affiché sur la touche : son nom, sinon selon le réglage « touches sans nom ».
+pub fn shown_label(s: &Slot, sound_titles: &HashMap<i64, String>) -> String {
+    if let Some(l) = s.label.as_deref().filter(|l| !l.trim().is_empty()) {
+        return l.to_string();
+    }
+    match unnamed_label() {
+        UnnamedLabel::Nothing => String::new(),
+        UnnamedLabel::Kind => crate::i18n::default_kind_label(s.kind.as_str()),
+        UnnamedLabel::Detail => match (s.kind, s.sound_id.and_then(|id| sound_titles.get(&id))) {
+            (SlotKind::Sound, Some(title)) => title.clone(),
+            _ => default_label(s),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unnamed_keys_follow_the_setting() {
+        let mut s = Slot::empty(1, 0, 0);
+        s.kind = SlotKind::Sound;
+        s.sound_id = Some(7);
+        let titles = HashMap::from([(7, "Applaudissements".to_string())]);
+        // Un seul test touche au réglage global : pas de course entre tests.
+        set_unnamed_label(UnnamedLabel::Detail);
+        assert_eq!(shown_label(&s, &titles), "Applaudissements");
+        set_unnamed_label(UnnamedLabel::Nothing);
+        assert_eq!(shown_label(&s, &titles), "");
+        set_unnamed_label(UnnamedLabel::Kind);
+        assert!(!shown_label(&s, &titles).is_empty());
+        s.label = Some("Bravo".into());
+        assert_eq!(shown_label(&s, &titles), "Bravo");
+        set_unnamed_label(UnnamedLabel::Detail);
+        for m in [UnnamedLabel::Nothing, UnnamedLabel::Kind, UnnamedLabel::Detail] {
+            assert_eq!(UnnamedLabel::from_setting(m.as_setting()), m);
+            assert_eq!(UnnamedLabel::from_index(m.index()), m);
+        }
+    }
 }

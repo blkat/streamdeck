@@ -143,7 +143,7 @@ impl Application {
             "name": name,
             "rows": grid.rows,
             "cols": grid.cols,
-            "keys": grid_model::remote_keys(&slots, at_root),
+            "keys": grid_model::remote_keys(&slots, at_root, &self.sound_titles(&slots)),
         })
         .to_string()
     }

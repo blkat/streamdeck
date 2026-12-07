@@ -58,6 +58,7 @@ export component AppWindow inherits Window {
     in-out property <int> settings-grid-cols: 5;
     in-out property <bool> settings-show-home: true;
     in-out property <bool> settings-show-back: true;
+    in-out property <int> settings-unnamed-label: 2;
     in-out property <string> settings-ytdlp-version: "";
     in-out property <bool> settings-ytdlp-updating: false;
     in-out property <string> settings-data-dir: "";
@@ -539,6 +540,7 @@ export component AppWindow inherits Window {
         grid-cols <=> root.settings-grid-cols;
         show-home <=> root.settings-show-home;
         show-back <=> root.settings-show-back;
+        unnamed-label <=> root.settings-unnamed-label;
         grid-shortcuts <=> root.settings-grid-shortcuts-enabled;
         global-hotkeys <=> root.settings-global-hotkeys;
         global-modifiers <=> root.settings-global-modifiers;

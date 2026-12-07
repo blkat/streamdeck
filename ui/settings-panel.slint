@@ -65,6 +65,7 @@ export component SettingsPanel inherits Rectangle {
     in-out property <int> grid-cols: 5;
     in-out property <bool> show-home: true;
     in-out property <bool> show-back: true;
+    in-out property <int> unnamed-label: 2;
     in-out property <bool> grid-shortcuts: true;
     in-out property <bool> global-hotkeys: true;
     in-out property <string> global-modifiers: "ctrl_alt_shift";
@@ -370,10 +371,21 @@ export component SettingsPanel inherits Rectangle {
                         SettingRow {
                             per-profile: root.multi-profile;                            label: @tr("Back key in folders");
                             hint: @tr("Bottom-right key inside folders. The arrow in the top bar always works too.");
-                            last: true;
                             Switch {
                                 checked <=> root.show-back;
                                 toggled => { root.changed(); }
+                            }
+                        }
+                        SettingRow {
+                            per-profile: root.multi-profile;
+                            label: @tr("Keys without a name");
+                            hint: @tr("What a key shows when its name is left empty. « What it does »: sound title, app name, OBS scene, timer length…");
+                            last: true;
+                            ComboBox {
+                                width: 170px;
+                                model: [@tr("Nothing"), @tr("Key type"), @tr("What it does")];
+                                current-index <=> root.unnamed-label;
+                                selected(_) => { root.changed(); }
                             }
                         }
                         Text {

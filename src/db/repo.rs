@@ -19,6 +19,7 @@ pub const PROFILE_SETTINGS: &[&str] = &[
     "show_back_key",
     "grid_shortcuts_enabled",
     "show_shortcut_labels",
+    "unnamed_key_label",
     "global_hotkeys_enabled",
     "global_hotkeys_modifiers",
     "audio_policy",

@@ -1098,3 +1098,15 @@ msgstr "Révoquer"
 
 msgid "Change it only if another program already uses it."
 msgstr "À changer seulement si un autre programme l'utilise déjà."
+
+msgid "Keys without a name"
+msgstr "Touches sans nom"
+
+msgid "What a key shows when its name is left empty. « What it does »: sound title, app name, OBS scene, timer length…"
+msgstr "Ce qu'affiche une touche dont le nom est laissé vide. « Ce qu'elle fait » : titre du son, nom de l'appli, scène OBS, durée du minuteur…"
+
+msgid "Nothing"
+msgstr "Rien"
+
+msgid "What it does"
+msgstr "Ce qu'elle fait"

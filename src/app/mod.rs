@@ -378,6 +378,15 @@ impl Application {
         Ok(format!("/{}", parts.join("/")))
     }
 
+    /// Titres des sons utilisés par ces touches (nom affiché quand la touche n'en a pas).
+    fn sound_titles(&self, slots: &[Slot]) -> std::collections::HashMap<i64, String> {
+        slots
+            .iter()
+            .filter_map(|s| s.sound_id)
+            .filter_map(|id| self.repo.get_sound(id).ok().map(|snd| (id, snd.title)))
+            .collect()
+    }
+
     /// L'application en `Rc` (pour le travail en arrière-plan depuis une méthode `&self`).
     fn rc(&self) -> Option<Rc<Self>> {
         self.this.borrow().upgrade()
@@ -393,7 +402,7 @@ impl Application {
         let page_id = self.nav.borrow().current();
         let slots = self.repo.list_slots(page_id)?;
         let at_root = self.nav.borrow().is_at_root();
-        let models = build_grid_slots(&self.paths.data, &slots, at_root);
+        let models = build_grid_slots(&self.paths.data, &slots, at_root, &self.sound_titles(&slots));
         self.ui.set_grid_slots(ModelRc::new(VecModel::from(models)));
         self.ui
             .set_page_path(self.page_breadcrumb()?.into());

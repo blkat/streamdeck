@@ -148,6 +148,11 @@ impl Application {
         self.ui.set_settings_grid_cols(layout.cols);
         self.ui.set_settings_show_home(layout.show_home);
         self.ui.set_settings_show_back(layout.show_back);
+        let unnamed = grid_model::UnnamedLabel::from_setting(
+            &get(grid_model::UnnamedLabel::SETTING).unwrap_or_default(),
+        );
+        grid_model::set_unnamed_label(unnamed);
+        self.ui.set_settings_unnamed_label(unnamed.index());
     }
 
     /// Enregistre et applique la disposition choisie dans le panneau (si elle a changé).
@@ -158,8 +163,14 @@ impl Application {
             self.ui.get_settings_show_home(),
             self.ui.get_settings_show_back(),
         );
+        let unnamed = grid_model::UnnamedLabel::from_index(self.ui.get_settings_unnamed_label());
+        let unnamed_changed = unnamed != grid_model::unnamed_label();
+        if unnamed_changed {
+            self.repo.set_setting(grid_model::UnnamedLabel::SETTING, unnamed.as_setting())?;
+            grid_model::set_unnamed_label(unnamed);
+        }
         if layout == crate::navigation::grid() {
-            return Ok(());
+            return if unnamed_changed { self.refresh_grid() } else { Ok(()) };
         }
         let b = |v: bool| if v { "1" } else { "0" };
         self.repo.set_setting("grid_rows", &layout.rows.to_string())?;

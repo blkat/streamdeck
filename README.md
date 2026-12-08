@@ -48,8 +48,13 @@ cargo run              # lance l'appli
 cargo test --release   # tests (dont : chaque texte de l'interface a sa traduction française)
 ```
 
-À chaque envoi sur GitHub, la même vérification (analyse du code et tests) tourne
-automatiquement : onglet **Actions** du dépôt (`.github/workflows/ci.yml`).
+Avant chaque envoi sur GitHub, lancer ici l'analyse du code et les tests (pas de vérification
+automatique côté GitHub) :
+
+```powershell
+cargo clippy --all-targets -- -D warnings
+cargo test --release
+```
 
 En développement, les données (base, sons, images) restent à la racine du projet grâce au
 fichier `portable.txt` (non versionné). `scripts\reset-user-data.ps1` repart d'un deck vierge.

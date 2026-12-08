@@ -276,8 +276,8 @@ mod win {
             (w as u32, h as u32, px)
         };
         // BGRA prémultiplié → RGBA.
-        let has_alpha = px.chunks_exact(4).any(|p| p[3] != 0);
-        for p in px.chunks_exact_mut(4) {
+        let has_alpha = px.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+        for p in px.as_chunks_mut::<4>().0.iter_mut() {
             p.swap(0, 2);
             if !has_alpha {
                 p[3] = 255;

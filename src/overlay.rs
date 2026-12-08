@@ -230,7 +230,7 @@ mod win {
             let bmp = CreateDIBSection(mem, &info, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
             if !bits.is_null() {
                 let dst = std::slice::from_raw_parts_mut(bits as *mut u8, (w * h * 4) as usize);
-                for (d, s) in dst.chunks_exact_mut(4).zip(pixmap.data().chunks_exact(4)) {
+                for (d, s) in dst.as_chunks_mut::<4>().0.iter_mut().zip(pixmap.data().as_chunks::<4>().0) {
                     d[0] = s[2];
                     d[1] = s[1];
                     d[2] = s[0];
@@ -310,7 +310,7 @@ mod tests {
         let (pixmap, y) = render(&spec, 1920, 1080).unwrap();
         assert_eq!(pixmap.width(), 1920);
         assert!(y > 540, "en bas de l'écran");
-        let opaque = pixmap.data().chunks_exact(4).filter(|p| p[3] == 255).count();
+        let opaque = pixmap.data().as_chunks::<4>().0.iter().filter(|p| p[3] == 255).count();
         assert!(opaque > 1000, "le texte est dessiné ({opaque} points)");
         // Coins transparents : pas de fond.
         assert_eq!(pixmap.data()[3], 0);

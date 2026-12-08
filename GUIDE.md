@@ -148,7 +148,10 @@ On y trouve `soundboard.db` (touches et réglages), `assets/sounds`, `assets/ima
 | « Depuis une adresse web » échoue | Mettre yt-dlp à jour : Réglages → Sons et images |
 | Une touche Application n'ouvre rien | L'appli a été désinstallée ou déplacée : rechoisissez-la |
 | OBS ne répond pas | OBS doit être ouvert, avec le serveur WebSocket activé |
-| Le téléphone affiche « Connexion perdue » | PC allumé, Streamdeck ouvert, téléphone toujours relié au PC ; autoriser Streamdeck dans le pare-feu Windows (réseaux publics compris) ; sur un Wi-Fi d'hôtel ou public, utiliser le partage de connexion du téléphone
-| Le téléphone affiche « Accès refusé » | Le QR code a été révoqué : rescannez celui de Réglages → Téléphone
+| Une touche Clavier ou Texte n'a aucun effet | Cliquer d'abord dans la fenêtre visée, puis la touche. Une appli lancée en administrateur (certains jeux, le Gestionnaire des tâches) refuse les touches envoyées par Streamdeck |
+| Le texte d'une touche Écran n'apparaît pas dans un jeu | Passer le jeu en « plein écran fenêtré » (ou « sans bordure ») : en plein écran exclusif, le jeu passe devant |
+| Les touches OBS n'affichent pas LIVE, MUET… | OBS doit être ouvert et joignable (Réglages → OBS → Tester la connexion) ; le nom de la scène ou de l'entrée doit être exactement celui d'OBS |
+| Le téléphone affiche « Connexion perdue » | PC allumé, Streamdeck ouvert, téléphone toujours relié au PC ; autoriser Streamdeck dans le pare-feu Windows (réseaux publics compris) ; sur un Wi-Fi d'hôtel ou public, utiliser le partage de connexion du téléphone |
+| Le téléphone affiche « Accès refusé » | Le QR code a été révoqué : rescannez celui de Réglages → Téléphone |
 | « Windows a protégé votre ordinateur » | Le programme n'est pas signé : « Informations complémentaires » → « Exécuter quand même » |
-| Signaler un problème | Joindre le fichier du jour du dossier `logs` (Réglages → Profils et sauvegarde → ouvrir le dossier des données) : il note ce que fait l'appli et les erreurs. Les 14 derniers jours sont gardés
+| Signaler un problème | Joindre le fichier du jour du dossier `logs` (Réglages → Profils et sauvegarde → ouvrir le dossier des données) : il note ce que fait l'appli et les erreurs. Les 14 derniers jours sont gardés |

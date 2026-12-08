@@ -16,6 +16,7 @@ mod slot_editor;
 mod window;
 mod remote;
 mod keys;
+mod key_states;
 
 use callbacks::wire_callbacks;
 #[cfg(windows)]
@@ -52,7 +53,7 @@ use grid_model::{
 use grid_shortcuts::wire_grid_shortcuts;
 use slint::winit_030::WinitWindowAccessor;
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::{Arc, Mutex};
@@ -147,6 +148,12 @@ pub struct Application {
     remote_poll: RefCell<Option<Timer>>,
     /// Suit la fenêtre au premier plan (touches Clavier et Texte : rendre la main à la bonne fenêtre).
     focus_tracker: Timer,
+    /// Touche Écran affichée en dernier et fin de son affichage (un 2e appui la masque).
+    overlay_shown: RefCell<Option<(String, std::time::Instant)>>,
+    /// Dernier état lu dans OBS (touches OBS : scène en cours, micro coupé, live…).
+    obs_state: RefCell<Option<crate::obs::ObsState>>,
+    obs_state_polling: Cell<bool>,
+    obs_state_next: Cell<std::time::Instant>,
     /// Change à chaque modification de la grille : les téléphones rechargent la page.
     remote_version: Arc<std::sync::atomic::AtomicU64>,
     /// Connexions du PC proposées pour le QR code (alignées sur la liste des réglages).
@@ -251,6 +258,10 @@ pub fn run() -> Result<()> {
         remote: RefCell::new(None),
         remote_poll: RefCell::new(None),
         focus_tracker: Timer::default(),
+        overlay_shown: RefCell::new(None),
+        obs_state: RefCell::new(None),
+        obs_state_polling: Cell::new(false),
+        obs_state_next: Cell::new(std::time::Instant::now()),
         remote_version: Arc::new(std::sync::atomic::AtomicU64::new(1)),
         remote_links: RefCell::new(Vec::new()),
     });
@@ -418,6 +429,7 @@ impl Application {
         let at_root = self.nav.borrow().is_at_root();
         let models = build_grid_slots(&self.paths.data, &slots, at_root, &self.sound_titles(&slots));
         self.ui.set_grid_slots(ModelRc::new(VecModel::from(models)));
+        self.apply_key_states();
         self.ui
             .set_page_path(self.page_breadcrumb()?.into());
         self.ui

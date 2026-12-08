@@ -55,6 +55,7 @@ impl Application {
                 return;
             };
             app.poll_alarms();
+            app.tick_key_states();
         });
         *self.alarm_poll.borrow_mut() = Some(timer);
     }
@@ -177,6 +178,7 @@ impl Application {
             obs_target: None,
             obs_source: None,
             action: None,
+            hide_label: false,
         };
         self.trigger_alarm(&slot);
         Ok(())

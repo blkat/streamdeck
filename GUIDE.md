@@ -19,7 +19,7 @@ L'interface est en anglais par défaut : **Settings → General → Language →
 2. Cliquez une touche : l'éditeur s'ouvre à droite de la grille, qui reste visible. La touche
    modifiée est entourée et montre vos changements en direct ; cliquez une autre touche pour
    passer à elle (sans Sauver, les changements de la précédente sont abandonnés).
-3. Choisissez ce que fait la touche (en haut : Son, Dossier, Lancer, OBS, Alarme, Clavier, Multi), réglez-la
+3. Choisissez ce que fait la touche (en haut : Son, Dossier, Lancer, OBS, Alarme, Clavier, Écran, Multi), réglez-la
    dans l'onglet **Action**, puis le nom, la couleur, l'icône ou l'image et la lettre du clavier
    dans l'onglet **Apparence**. **Sauver** enregistre ; **Vider la touche** la remet à zéro.
    Recliquez le crayon pour revenir au jeu.
@@ -39,6 +39,7 @@ un programme ou un dossier crée une touche Application.
 | Clavier → Raccourci | Envoie une combinaison de touches (Ctrl, Maj, Alt, Win + une touche) |
 | Clavier → Touche multimédia | Lecture / pause, piste suivante ou précédente, volume : pilote Spotify, Deezer, YouTube dans le navigateur… même en arrière-plan |
 | Clavier → Texte | Tape un texte (message de chat, signature…), avec Entrée à la fin si on veut |
+| Écran | Affiche un texte par-dessus tout l'écran (jeu, vidéo…), sans fond, quelques secondes : position, taille, couleur, durée. Un nouvel appui le masque |
 | Multi | Enchaîne des étapes dans l'ordre : jouer un son, raccourci, touche multimédia, texte, ouvrir une appli ou un site, action OBS, attendre |
 
 Les touches Clavier et Texte agissent sur la fenêtre utilisée juste avant de cliquer dans
@@ -47,7 +48,11 @@ Une appli lancée en administrateur refuse les touches envoyées par un programm
 
 **Apparence** : le nom (vide : selon Réglages → Grille et raccourcis → « Touches sans nom »), une
 couleur (avec transparence) et une icône, ou une image (fichier, bibliothèque d'images ou
-adresse web), et la lettre du clavier qui déclenche la touche.
+adresse web), et la lettre du clavier qui déclenche la touche. **Afficher un nom sur la touche**
+désactivé : ni nom ni bandeau, seulement l'image ou l'icône.
+
+Sur la grille, une touche minuteur armée affiche le temps restant ; les touches OBS montrent l'état
+d'OBS : scène en cours (bordure verte), micro coupé (MUET), live (LIVE), enregistrement (REC).
 
 ## Les sons
 
@@ -81,6 +86,9 @@ raccourcis, fenêtre…).
 Dans OBS (version 28 ou plus) : **Outils → Paramètres du serveur WebSocket → Activer le
 serveur WebSocket**. Recopiez le port et le mot de passe dans Réglages → **OBS**, puis
 **Tester la connexion**. L'éditeur de touche OBS propose alors vos scènes et sources.
+
+Pour un message à vos spectateurs, ajoutez dans votre scène OBS une source **Texte** (par
+exemple « Message »), puis une touche OBS → **Changer le texte d'une source Texte**.
 
 ## Utiliser son téléphone
 

@@ -21,6 +21,7 @@ pub mod obs;
 pub mod remote;
 pub mod input;
 pub mod multi;
+pub mod overlay;
 
 slint::include_modules!();
 

@@ -179,6 +179,7 @@ impl Application {
         self.ui.set_slot_editor_step_delay("0,5".into());
         self.ui.set_slot_editor_step_error("".into());
         self.refresh_step_sound_options();
+        self.prepare_overlay_editor(slot);
         self.refresh_steps_ui();
     }
 
@@ -221,6 +222,7 @@ impl Application {
                 (!text.is_empty() || enter).then(|| if enter { format!("{text}\n") } else { text })
             }
             SlotKind::Multi => crate::multi::steps_to_json(&self.slot_editor_steps.borrow()),
+            SlotKind::Overlay => self.overlay_action_for_save(),
             _ => None,
         }
     }
@@ -359,5 +361,67 @@ fn step_label(step: &Step, sound_titles: &HashMap<i64, String>) -> String {
             tr(&format!("Wait {d}"), &format!("Attendre {d}"))
         }
         other => other.to_string(),
+    }
+}
+
+/// Touche Écran : texte affiché par-dessus l'écran, sans fond.
+impl Application {
+    /// Affiche le texte ; un nouvel appui pendant l'affichage le fait disparaître.
+    pub(super) fn run_overlay_slot(&self, slot: &Slot) {
+        let spec = crate::overlay::OverlaySpec::parse(slot.action.as_deref());
+        if spec.text.trim().is_empty() {
+            self.set_status(SharedString::from(crate::i18n::tr(
+                "No text: in Edit mode, type the text to show",
+                "Aucun texte : en mode Édition, saisissez le texte à afficher",
+            )));
+            return;
+        }
+        let key = format!("{}:{}:{}", slot.page_id, slot.row, slot.col);
+        let mut shown = self.overlay_shown.borrow_mut();
+        if let Some((k, until)) = shown.as_ref() {
+            if *k == key && std::time::Instant::now() < *until {
+                crate::overlay::hide();
+                *shown = None;
+                return;
+            }
+        }
+        crate::overlay::show(&spec);
+        *shown = Some((key, std::time::Instant::now() + Duration::from_secs(spec.secs as u64)));
+    }
+
+    fn overlay_spec_from_editor(&self) -> crate::overlay::OverlaySpec {
+        crate::overlay::OverlaySpec {
+            text: self.ui.get_slot_editor_overlay_text().replace("\r\n", "\n"),
+            secs: self.ui.get_slot_editor_overlay_secs().max(1) as u32,
+            pos: self.ui.get_slot_editor_overlay_pos().to_string(),
+            size: self.ui.get_slot_editor_overlay_size().to_string(),
+            color: self.ui.get_slot_editor_overlay_color().to_string(),
+        }
+    }
+
+    pub(super) fn prepare_overlay_editor(&self, slot: Option<&Slot>) {
+        let spec = match slot {
+            Some(s) if s.kind == SlotKind::Overlay => crate::overlay::OverlaySpec::parse(s.action.as_deref()),
+            _ => crate::overlay::OverlaySpec::default(),
+        };
+        self.ui.set_slot_editor_overlay_text(spec.text.into());
+        self.ui.set_slot_editor_overlay_secs(spec.secs as i32);
+        self.ui.set_slot_editor_overlay_pos(spec.pos.into());
+        self.ui.set_slot_editor_overlay_size(spec.size.into());
+        self.ui.set_slot_editor_overlay_color(spec.color.into());
+    }
+
+    pub(super) fn overlay_action_for_save(&self) -> Option<String> {
+        Some(self.overlay_spec_from_editor().to_json())
+    }
+
+    /// Bouton « Essayer » de l'éditeur : affiche le texte tel qu'il est réglé.
+    pub(super) fn test_overlay_from_editor(&self) {
+        let spec = self.overlay_spec_from_editor();
+        if spec.text.trim().is_empty() {
+            self.set_status(SharedString::from(crate::i18n::tr("Type a text first.", "Saisissez d'abord un texte.")));
+            return;
+        }
+        crate::overlay::show(&spec);
     }
 }

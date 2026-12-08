@@ -24,7 +24,7 @@ pub const DEFAULT_SLOT_ICON: &str = "";
 pub fn default_color_for_kind(kind: SlotKind) -> &'static str {
     match kind {
         SlotKind::Sound | SlotKind::Script | SlotKind::Alarm | SlotKind::App
-        | SlotKind::Keys | SlotKind::Text | SlotKind::Multi => NEUTRAL_SLOT_COLOR,
+        | SlotKind::Keys | SlotKind::Text | SlotKind::Multi | SlotKind::Overlay => NEUTRAL_SLOT_COLOR,
         SlotKind::Obs => "#302e4a",
         SlotKind::Folder => "#1565c0",
         SlotKind::Empty => NEUTRAL_SLOT_COLOR,
@@ -58,6 +58,8 @@ pub fn build_grid_slots(
                     slot_icon: Image::default(),
                     alarm_armed: false,
                     shortcut_label: shortcut_label_for_cell(row, col).into(),
+                    state: Default::default(),
+                    status_text: Default::default(),
                 });
                 continue;
             }
@@ -76,6 +78,8 @@ pub fn build_grid_slots(
                     slot_icon: Image::default(),
                     alarm_armed: false,
                     shortcut_label: shortcut_label_for_cell(row, col).into(),
+                    state: Default::default(),
+                    status_text: Default::default(),
                 });
                 continue;
             }
@@ -183,6 +187,8 @@ pub fn build_grid_slots(
                 slot_icon: icon_img,
                 alarm_armed,
                 shortcut_label: effective_label(slot, row, col).into(),
+                state: Default::default(),
+                status_text: Default::default(),
             });
         }
     }
@@ -199,6 +205,7 @@ fn grid_kind_icon(s: &Slot) -> &'static str {
         SlotKind::Keys => "⌨",
         SlotKind::Text => "T",
         SlotKind::Multi => "≡",
+        SlotKind::Overlay => "▭",
         SlotKind::Alarm => {
             if s.alarm_armed {
                 "▶"
@@ -222,6 +229,7 @@ pub(super) fn kind_str(s: &Slot) -> &'static str {
         SlotKind::Keys => "keys",
         SlotKind::Text => "text",
         SlotKind::Multi => "multi",
+        SlotKind::Overlay => "overlay",
         SlotKind::Alarm => "alarm",
         SlotKind::Empty => "empty",
     }
@@ -296,6 +304,12 @@ pub(super) fn default_label(s: &Slot) -> String {
             .clone()
             .filter(|l| !l.is_empty())
             .unwrap_or_else(|| crate::i18n::default_kind_label("multi")),
+        SlotKind::Overlay => s
+            .label
+            .clone()
+            .filter(|l| !l.is_empty())
+            .or_else(|| Some(text_excerpt(&crate::overlay::OverlaySpec::parse(s.action.as_deref()).text)).filter(|t| !t.is_empty()))
+            .unwrap_or_else(|| crate::i18n::default_kind_label("overlay")),
         SlotKind::Empty => String::new(),
     }
 }
@@ -318,7 +332,7 @@ pub fn hex_for_slot_editor(slot: Option<&Slot>, kind: &str) -> String {
         return default_color_for_kind(s.kind).to_string();
     }
     match kind {
-        "sound" | "script" | "alarm" | "app" | "keys" | "text" | "multi" | "empty" => NEUTRAL_SLOT_COLOR.into(),
+        "sound" | "script" | "alarm" | "app" | "keys" | "text" | "multi" | "overlay" | "empty" => NEUTRAL_SLOT_COLOR.into(),
         "obs" => "#302e4a".into(),
         "folder" => "#1565c0".into(),
         _ => DEFAULT_SLOT_COLOR.into(),
@@ -446,6 +460,9 @@ pub fn set_unnamed_label(mode: UnnamedLabel) {
 
 /// Nom affiché sur la touche : son nom, sinon selon le réglage « touches sans nom ».
 pub fn shown_label(s: &Slot, sound_titles: &HashMap<i64, String>) -> String {
+    if s.hide_label {
+        return String::new();
+    }
     if let Some(l) = s.label.as_deref().filter(|l| !l.trim().is_empty()) {
         return l.to_string();
     }

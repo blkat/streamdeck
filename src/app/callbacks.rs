@@ -358,6 +358,8 @@ pub(super) fn wire_callbacks(app: Rc<Application>) {
         }
     });
     let a = app.clone();
+    app.ui.on_slot_overlay_test(move || a.test_overlay_from_editor());
+    let a = app.clone();
     app.ui.on_slot_step_add(move || a.add_editor_step());
     let a = app.clone();
     app.ui.on_slot_step_remove(move |i| a.remove_editor_step(i));

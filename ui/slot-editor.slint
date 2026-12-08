@@ -394,6 +394,8 @@ export component SlotEditor inherits Rectangle {
     in property <bool> obs-loading;
     callback obs-refresh();
     callback obs-scene-chosen(string);
+    // Ni nom ni bandeau sur la touche
+    in-out property <bool> show-label: true;
     // Clavier : raccourci ou touche multimédia
     in-out property <bool> keys-media;
     in-out property <bool> keys-ctrl;
@@ -404,6 +406,13 @@ export component SlotEditor inherits Rectangle {
     in property <[string]> keys-key-options;
     in-out property <int> keys-media-index;
     in property <[string]> keys-media-options;
+    // Écran : texte affiché par-dessus l'écran
+    in-out property <string> overlay-text;
+    in-out property <int> overlay-secs: 5;
+    in-out property <string> overlay-pos: "center";
+    in-out property <string> overlay-size: "m";
+    in-out property <string> overlay-color: "#ffffff";
+    callback overlay-test();
     // Texte
     in-out property <string> text-value;
     in-out property <bool> text-enter;
@@ -424,7 +433,7 @@ export component SlotEditor inherits Rectangle {
 
     // Nom affiché quand le champ Nom est vide (réglage « Touches sans nom », calculé par la fenêtre).
     in property <string> auto-label;
-    out property <string> shown-label: root.label != "" ? root.label : root.auto-label;
+    out property <string> shown-label: !root.show-label ? "" : root.label != "" ? root.label : root.auto-label;
     out property <bool> shown-use-photo: root.kind != "empty" && root.appearance == "image";
     out property <bool> shown-show-icon: root.kind != "empty" && root.appearance == "color" && root.icon-name != "";
 
@@ -575,6 +584,13 @@ export component SlotEditor inherits Rectangle {
             }
             FamilyTile {
                 horizontal-stretch: 1;
+                text: @tr("Screen");
+                icon: @image-url("icons/ui/app-window.svg");
+                selected: root.kind == "overlay";
+                clicked => { root.set-kind("overlay"); }
+            }
+            FamilyTile {
+                horizontal-stretch: 1;
                 text: "Multi";
                 icon: @image-url("icons/ui/layers.svg");
                 selected: root.kind == "multi";
@@ -708,6 +724,75 @@ export component SlotEditor inherits Rectangle {
                     }
                     Text {
                         text: @tr("Typed in the window you were using just before: chat, document, game…");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // ----- Écran : texte par-dessus l'écran -----
+                if root.tab == 0 && root.kind == "overlay": VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Text shown on the screen"); }
+                    TextEdit {
+                        height: 80px;
+                        text <=> root.overlay-text;
+                        wrap: word-wrap;
+                    }
+                    FieldLabel { text: @tr("Where"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("Top"), @tr("Middle"), @tr("Bottom")];
+                            index: root.overlay-pos == "top" ? 0 : root.overlay-pos == "bottom" ? 2 : 1;
+                            selected(i) => { root.overlay-pos = i == 0 ? "top" : i == 2 ? "bottom" : "center"; }
+                        }
+                    }
+                    FieldLabel { text: @tr("Size"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: [@tr("Small"), @tr("Medium"), @tr("Large")];
+                            index: root.overlay-size == "s" ? 0 : root.overlay-size == "l" ? 2 : 1;
+                            selected(i) => { root.overlay-size = i == 0 ? "s" : i == 2 ? "l" : "m"; }
+                        }
+                    }
+                    FieldLabel { text: @tr("For how long"); }
+                    HorizontalLayout {
+                        alignment: start;
+                        Segmented {
+                            options: ["2 s", "3 s", "5 s", "10 s", "30 s"];
+                            index: root.overlay-secs == 2 ? 0 : root.overlay-secs == 3 ? 1 : root.overlay-secs == 10 ? 3 : root.overlay-secs == 30 ? 4 : 2;
+                            selected(i) => { root.overlay-secs = i == 0 ? 2 : i == 1 ? 3 : i == 3 ? 10 : i == 4 ? 30 : 5; }
+                        }
+                    }
+                    FieldLabel { text: @tr("Color of the letters"); }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        for c in ["#ffffff", "#ffd54f", "#ff5252", "#69f0ae", "#40c4ff", "#ff80ab"]: Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 14px;
+                            background: c == "#ffffff" ? #ffffff : c == "#ffd54f" ? #ffd54f : c == "#ff5252" ? #ff5252
+                                : c == "#69f0ae" ? #69f0ae : c == "#40c4ff" ? #40c4ff : #ff80ab;
+                            border-width: root.overlay-color == c ? 3px : 1px;
+                            border-color: root.overlay-color == c ? Theme.accent : Theme.border-strong;
+                            TouchArea { clicked => { root.overlay-color = c; } }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        padding-top: 4px;
+                        Button2 {
+                            text: @tr("Try it");
+                            has-icon: true;
+                            icon: @image-url("icons/ui/eye.svg");
+                            clicked => { root.overlay-test(); }
+                        }
+                    }
+                    Text {
+                        text: @tr("The text appears over everything (game, video…) without a background, and clicks go through it. Pressing the key again hides it.");
                         color: Theme.text-3;
                         font-size: Theme.font-xs;
                         wrap: word-wrap;
@@ -979,8 +1064,9 @@ export component SlotEditor inherits Rectangle {
                             @tr("Pause / resume recording"),
                             @tr("Virtual camera on / off"),
                             @tr("Save the replay buffer"),
+                            @tr("Change the text of a text source"),
                         ];
-                        current-index: root.obs-action == "mute" ? 1 : root.obs-action == "source" ? 2
+                        current-index: root.obs-action == "text" ? 8 : root.obs-action == "mute" ? 1 : root.obs-action == "source" ? 2
                             : root.obs-action == "stream" ? 3 : root.obs-action == "record" ? 4
                             : root.obs-action == "record_pause" ? 5 : root.obs-action == "virtualcam" ? 6
                             : root.obs-action == "replay_save" ? 7 : 0;
@@ -988,7 +1074,7 @@ export component SlotEditor inherits Rectangle {
                             root.obs-action = self.current-index == 1 ? "mute" : self.current-index == 2 ? "source"
                                 : self.current-index == 3 ? "stream" : self.current-index == 4 ? "record"
                                 : self.current-index == 5 ? "record_pause" : self.current-index == 6 ? "virtualcam"
-                                : self.current-index == 7 ? "replay_save" : "scene";
+                                : self.current-index == 7 ? "replay_save" : self.current-index == 8 ? "text" : "scene";
                         }
                     }
                     if root.obs-action == "scene" || root.obs-action == "source": FieldLabel { text: @tr("Scene"); }
@@ -1010,11 +1096,24 @@ export component SlotEditor inherits Rectangle {
                         value <=> root.obs-target;
                         placeholder: @tr("Input name (Mic/Aux…), exactly as in OBS");
                     }
+                    if root.obs-action == "text": FieldLabel { text: @tr("Text source"); }
+                    if root.obs-action == "text": ObsNameField {
+                        options: root.obs-inputs;
+                        value <=> root.obs-target;
+                        placeholder: @tr("Text source name, exactly as in OBS");
+                    }
+                    if root.obs-action == "text": FieldLabel { text: @tr("New text"); }
+                    if root.obs-action == "text": TextEdit {
+                        height: 70px;
+                        text <=> root.obs-source;
+                        wrap: word-wrap;
+                    }
                     Text {
                         text: root.obs-action == "scene" ? @tr("OBS switches to this scene.")
                             : root.obs-action == "mute" ? @tr("Each press mutes or unmutes this input.")
                             : root.obs-action == "source" ? @tr("Each press shows or hides this source in the scene.")
                             : root.obs-action == "replay_save" ? @tr("Saves the last seconds (the replay buffer must be started in OBS).")
+                            : root.obs-action == "text" ? @tr("Shows this text to your viewers, in a Text source of your scene (empty: clears it).")
                             : @tr("Each press starts or stops it.");
                         color: Theme.text-3;
                         font-size: Theme.font-xs;
@@ -1170,13 +1269,34 @@ export component SlotEditor inherits Rectangle {
                 // ================= Onglet Apparence =================
                 if root.tab == 1: VerticalLayout {
                     spacing: 6px;
+                    HorizontalLayout {
+                        spacing: Theme.sp-2;
+                        VerticalLayout {
+                            alignment: center;
+                            Switch { checked <=> root.show-label; }
+                        }
+                        Text {
+                            text: @tr("Show a name on the key");
+                            color: Theme.text-2;
+                            font-size: Theme.font-sm;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    if !root.show-label: Text {
+                        text: @tr("Only the image or the icon is shown, without a name or a band.");
+                        color: Theme.text-3;
+                        font-size: Theme.font-xs;
+                        wrap: word-wrap;
+                    }
                     FieldLabel { text: root.kind == "folder" ? @tr("Folder name") : @tr("Name shown on the key"); }
                     HorizontalLayout {
                         spacing: Theme.sp-2;
                         LineEdit {
                             horizontal-stretch: 1;
                             text <=> root.label;
-                            placeholder-text: root.auto-label != "" ? @tr("Empty: shows « {} »", root.auto-label) : @tr("Empty: no name shown");
+                            placeholder-text: !root.show-label ? @tr("Not shown on the key") : root.auto-label != "" ? @tr("Empty: shows « {} »", root.auto-label) : @tr("Empty: no name shown");
                         }
                         if root.label != "": VerticalLayout {
                             alignment: center;

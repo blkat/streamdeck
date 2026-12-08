@@ -36,6 +36,8 @@ pub enum SlotKind {
     Text,
     /// Suite d'étapes (`action` = JSON, voir `crate::multi`).
     Multi,
+    /// Affiche un texte à l'écran, sans fond (`action` = JSON, voir `crate::overlay`).
+    Overlay,
     Empty,
 }
 
@@ -51,6 +53,7 @@ impl SlotKind {
             SlotKind::Keys => "keys",
             SlotKind::Text => "text",
             SlotKind::Multi => "multi",
+            SlotKind::Overlay => "overlay",
             SlotKind::Empty => "empty",
         }
     }
@@ -66,6 +69,7 @@ impl SlotKind {
             "keys" => SlotKind::Keys,
             "text" => SlotKind::Text,
             "multi" => SlotKind::Multi,
+            "overlay" => SlotKind::Overlay,
             _ => SlotKind::Empty,
         }
     }
@@ -117,6 +121,8 @@ pub struct Slot {
     pub obs_source: Option<String>,
     /// Touches Clavier, Texte et Multi-actions : raccourci, texte ou étapes (JSON).
     pub action: Option<String>,
+    /// Ni nom ni bandeau sur la touche : seulement l'image ou l'icône.
+    pub hide_label: bool,
 }
 
 impl Slot {
@@ -152,6 +158,7 @@ impl Slot {
             obs_target: None,
             obs_source: None,
             action: None,
+            hide_label: false,
         }
     }
 }

@@ -174,6 +174,7 @@ impl Application {
                 obs_target: None,
                 obs_source: None,
                 action: None,
+                hide_label: false,
             },
         };
         self.repo.upsert_slot(&slot)?;

@@ -70,6 +70,13 @@ export component AppWindow inherits Window {
     in-out property <bool> show-url-clip: false;
     in-out property <bool> show-slot-editor: false;
     // Touches Clavier, Texte et Multi-actions
+    in-out property <bool> slot-editor-show-label: true;
+    in-out property <string> slot-editor-overlay-text;
+    in-out property <int> slot-editor-overlay-secs: 5;
+    in-out property <string> slot-editor-overlay-pos: "center";
+    in-out property <string> slot-editor-overlay-size: "m";
+    in-out property <string> slot-editor-overlay-color: "#ffffff";
+    callback slot-overlay-test();
     in-out property <bool> slot-editor-keys-media;
     in-out property <bool> slot-editor-keys-ctrl;
     in-out property <bool> slot-editor-keys-shift;
@@ -110,7 +117,8 @@ export component AppWindow inherits Window {
         : root.slot-editor-kind == "obs" ? "OBS"
         : root.slot-editor-kind == "keys" ? @tr("Keys")
         : root.slot-editor-kind == "text" ? @tr("Text")
-        : root.slot-editor-kind == "multi" ? "Multi" : "";
+        : root.slot-editor-kind == "multi" ? "Multi"
+        : root.slot-editor-kind == "overlay" ? @tr("Screen") : "";
     private property <string> slot-editor-auto-label: root.slot-editor-kind == "empty" || root.settings-unnamed-label == 0 ? ""
         : root.settings-unnamed-label == 1 ? root.slot-editor-kind-label
         : root.slot-editor-kind == "sound" && root.slot-editor-sound-title != "" ? root.slot-editor-sound-title
@@ -119,6 +127,7 @@ export component AppWindow inherits Window {
         : root.slot-editor-kind == "keys" && root.slot-editor-keys-media ? root.slot-editor-keys-media-options[root.slot-editor-keys-media-index]
         : root.slot-editor-kind == "keys" ? (root.slot-editor-keys-ctrl ? "Ctrl+" : "") + (root.slot-editor-keys-shift ? @tr("Shift") + "+" : "") + (root.slot-editor-keys-alt ? "Alt+" : "") + (root.slot-editor-keys-win ? "Win+" : "") + root.slot-editor-keys-key-options[root.slot-editor-keys-key-index]
         : root.slot-editor-kind == "text" && root.slot-editor-text-value != "" ? root.slot-editor-text-value
+        : root.slot-editor-kind == "overlay" && root.slot-editor-overlay-text != "" ? root.slot-editor-overlay-text
         : root.slot-editor-kind == "alarm" && root.slot-editor-alarm-mode == "timer" ? root.slot-editor-alarm-minutes-text + " min"
         : root.slot-editor-kind == "alarm" ? root.slot-editor-hour-options[root.slot-editor-alarm-hour-index] + ":" + root.slot-editor-minute-options[root.slot-editor-alarm-minute-index]
         : root.slot-editor-kind-label;
@@ -421,7 +430,7 @@ export component AppWindow inherits Window {
                     edit-mode: root.edit-mode;
                     show-shortcuts: root.show-shortcut-labels;
                     preview-index: root.show-slot-editor && root.slot-editor-row >= 0 ? root.slot-editor-row * root.grid-cols + root.slot-editor-col : -1;
-                    preview-label: root.slot-editor-label != "" ? root.slot-editor-label : root.slot-editor-auto-label;
+                    preview-label: !root.slot-editor-show-label ? "" : root.slot-editor-label != "" ? root.slot-editor-label : root.slot-editor-auto-label;
                     preview-kind: root.slot-editor-kind;
                     preview-bg: root.slot-editor-color-brush;
                     preview-use-photo: root.slot-editor-kind != "empty" && root.slot-editor-appearance == "image";
@@ -507,7 +516,7 @@ export component AppWindow inherits Window {
             else if (k == "alarm") { root.slot-set-kind-alarm(); }
             else if (k == "app") { root.slot-set-kind-app(); }
             else if (k == "obs") { root.slot-set-kind-obs(); }
-            else if (k == "keys" || k == "text" || k == "multi") { root.slot-set-kind-other(k); }
+            else if (k == "keys" || k == "text" || k == "multi" || k == "overlay") { root.slot-set-kind-other(k); }
             else { root.slot-set-kind-empty(); }
         }
         set-appearance(a) => {
@@ -556,6 +565,13 @@ export component AppWindow inherits Window {
         obs-loading: root.obs-loading;
         obs-refresh => { root.obs-refresh(); }
         obs-scene-chosen(s) => { root.obs-scene-chosen(s); }
+        show-label <=> root.slot-editor-show-label;
+        overlay-text <=> root.slot-editor-overlay-text;
+        overlay-secs <=> root.slot-editor-overlay-secs;
+        overlay-pos <=> root.slot-editor-overlay-pos;
+        overlay-size <=> root.slot-editor-overlay-size;
+        overlay-color <=> root.slot-editor-overlay-color;
+        overlay-test => { root.slot-overlay-test(); }
         keys-media <=> root.slot-editor-keys-media;
         keys-ctrl <=> root.slot-editor-keys-ctrl;
         keys-shift <=> root.slot-editor-keys-shift;

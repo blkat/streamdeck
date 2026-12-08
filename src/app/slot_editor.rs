@@ -188,10 +188,15 @@ impl Application {
             obs_target: (kind == SlotKind::Obs)
                 .then(|| self.ui.get_slot_editor_obs_target().trim().to_string())
                 .filter(|t| !t.is_empty()),
-            obs_source: (kind == SlotKind::Obs && self.ui.get_slot_editor_obs_action() == "source")
-                .then(|| self.ui.get_slot_editor_obs_source().trim().to_string())
+            obs_source: (kind == SlotKind::Obs && matches!(self.ui.get_slot_editor_obs_action().as_str(), "source" | "text"))
+                .then(|| {
+                    let v = self.ui.get_slot_editor_obs_source().to_string();
+                    // Nom de source : sans espaces autour ; texte à afficher : tel quel.
+                    if self.ui.get_slot_editor_obs_action() == "source" { v.trim().to_string() } else { v }
+                })
                 .filter(|t| !t.is_empty()),
             action: self.editor_action_for_save(kind),
+            hide_label: !self.ui.get_slot_editor_show_label(),
         };
         self.repo.upsert_slot(&slot)?;
         self.close_slot_editor();
@@ -354,6 +359,7 @@ impl Application {
         self.sync_slot_editor_photo_preview();
         self.sync_slot_editor_sound(slot.and_then(|s| s.sound_id))?;
         self.prepare_keys_editor(slot);
+        self.ui.set_slot_editor_show_label(!slot.map(|s| s.hide_label).unwrap_or(false));
         self.ui.set_slot_editor_repeat_mode(SharedString::from(
             slot.and_then(|s| s.repeat_mode.as_deref()).unwrap_or("default"),
         ));

@@ -300,6 +300,7 @@ mod tests {
             obs_target: None,
             obs_source: None,
             action: None,
+            hide_label: false,
 
         };
 

@@ -1206,3 +1206,69 @@ msgstr "secondes"
 
 msgid "Add"
 msgstr "Ajouter"
+
+msgid "Screen"
+msgstr "Écran"
+
+msgid "Top"
+msgstr "En haut"
+
+msgid "Middle"
+msgstr "Au milieu"
+
+msgid "Bottom"
+msgstr "En bas"
+
+msgid "Change the text of a text source"
+msgstr "Changer le texte d'une source Texte"
+
+msgid "Color of the letters"
+msgstr "Couleur des lettres"
+
+msgid "For how long"
+msgstr "Pendant"
+
+msgid "Small"
+msgstr "Petit"
+
+msgid "Medium"
+msgstr "Moyen"
+
+msgid "Large"
+msgstr "Grand"
+
+msgid "New text"
+msgstr "Nouveau texte"
+
+msgid "Only the image or the icon is shown, without a name or a band."
+msgstr "Seule l'image ou l'icône s'affiche, sans nom ni bandeau."
+
+msgid "Shows this text to your viewers, in a Text source of your scene (empty: clears it)."
+msgstr "Affiche ce texte à vos spectateurs, dans une source Texte de votre scène (vide : l'efface)."
+
+msgid "Size"
+msgstr "Taille"
+
+msgid "Show a name on the key"
+msgstr "Afficher un nom sur la touche"
+
+msgid "Text shown on the screen"
+msgstr "Texte affiché à l'écran"
+
+msgid "Text source"
+msgstr "Source Texte"
+
+msgid "Text source name, exactly as in OBS"
+msgstr "Nom de la source Texte, exactement comme dans OBS"
+
+msgid "The text appears over everything (game, video…) without a background, and clicks go through it. Pressing the key again hides it."
+msgstr "Le texte s'affiche par-dessus tout (jeu, vidéo…), sans fond, et les clics passent au travers. Un nouvel appui sur la touche le masque."
+
+msgid "Try it"
+msgstr "Essayer"
+
+msgid "Where"
+msgstr "Où"
+
+msgid "Not shown on the key"
+msgstr "Pas affiché sur la touche"

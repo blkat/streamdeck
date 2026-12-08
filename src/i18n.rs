@@ -65,6 +65,7 @@ pub fn default_kind_label(kind: &str) -> String {
         "keys" => pick("Keys", "Clavier").into(),
         "text" => pick("Text", "Texte").into(),
         "multi" => "Multi".into(),
+        "overlay" => pick("Screen", "Écran").into(),
         _ => String::new(),
     }
 }

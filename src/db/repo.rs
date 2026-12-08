@@ -475,10 +475,11 @@ impl DbRepository {
             obs_target: r.get(26).ok().flatten(),
             obs_source: r.get(27).ok().flatten(),
             action: r.get(28).ok().flatten(),
+            hide_label: r.get::<_, i32>(29).unwrap_or(0) != 0,
         })
     }
 
-    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source, action";
+    const SLOT_SELECT: &'static str = "SELECT page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source, action, hide_label";
 
     pub fn list_slots(&self, page_id: i64) -> Result<Vec<Slot>> {
         let mut stmt = self.conn.prepare(&format!(
@@ -507,8 +508,8 @@ impl DbRepository {
 
     pub fn upsert_slot(&self, slot: &Slot) -> Result<()> {
         self.conn.execute(
-            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source, action)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)
+            "INSERT INTO slots (page_id, row, col, kind, label, image_path, sound_id, child_page_id, slot_volume, color_hex, script_command, script_shell, alarm_time, alarm_mode, alarm_minutes, alarm_armed, alarm_armed_at_ms, slot_appearance, shortcut_key, repeat_mode, loop_playback, fade_in_ms, fade_out_ms, app_target, app_focus, obs_action, obs_target, obs_source, action, hide_label)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30)
              ON CONFLICT(page_id, row, col) DO UPDATE SET
                kind=excluded.kind, label=excluded.label, image_path=excluded.image_path,
                sound_id=excluded.sound_id, child_page_id=excluded.child_page_id,
@@ -528,7 +529,7 @@ impl DbRepository {
                fade_out_ms=excluded.fade_out_ms,
                app_target=excluded.app_target, app_focus=excluded.app_focus,
                obs_action=excluded.obs_action, obs_target=excluded.obs_target,
-               obs_source=excluded.obs_source, action=excluded.action",
+               obs_source=excluded.obs_source, action=excluded.action, hide_label=excluded.hide_label",
             params![
                 slot.page_id,
                 slot.row,
@@ -559,6 +560,7 @@ impl DbRepository {
                 slot.obs_target,
                 slot.obs_source,
                 slot.action,
+                if slot.hide_label { 1 } else { 0 },
             ],
         )?;
         Ok(())

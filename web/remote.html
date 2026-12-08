@@ -128,7 +128,7 @@ const T = {
 let lang = (navigator.language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
 const t = (k) => (T[lang] || T.en)[k];
 
-const KIND_ICON = { folder: "folder", script: "terminal", alarm: "alarm", app: "rocket", obs: "broadcast", sound: "music", keys: "keyboard", text: "typography", multi: "layers" };
+const KIND_ICON = { folder: "folder", script: "terminal", alarm: "alarm", app: "rocket", obs: "broadcast", sound: "music", keys: "keyboard", text: "typography", multi: "layers", overlay: "app-window" };
 const $ = (id) => document.getElementById(id);
 let state = null;          // dernière page reçue
 let stack = [];            // pages ouvertes sur le téléphone : [{id, name}]

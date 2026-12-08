@@ -83,6 +83,8 @@ pub struct SlotExport {
     pub obs_target: Option<String>,
     pub obs_source: Option<String>,
     pub action: Option<String>,
+    #[serde(default)]
+    pub hide_label: bool,
 }
 
 impl Default for SlotExport {
@@ -114,6 +116,7 @@ impl Default for SlotExport {
             obs_target: None,
             obs_source: None,
             action: None,
+            hide_label: false,
         }
     }
 }
@@ -265,6 +268,7 @@ fn slot_to_export(s: &Slot, index: &HashMap<i64, usize>) -> SlotExport {
         obs_target: s.obs_target.clone(),
         obs_source: s.obs_source.clone(),
         action: s.action.clone(),
+        hide_label: s.hide_label,
     }
 }
 
@@ -545,6 +549,7 @@ fn slot_from_export(
         obs_target: s.obs_target.clone(),
         obs_source: s.obs_source.clone(),
         action: if kind == SlotKind::Multi { remap_step_sounds(s.action.as_deref(), sounds) } else { s.action.clone() },
+        hide_label: s.hide_label,
     }
 }
 

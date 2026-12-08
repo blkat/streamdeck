@@ -46,10 +46,12 @@ pub enum ObsAction {
     VirtualCam,
     /// Enregistrer les dernières secondes (tampon de relecture).
     ReplaySave,
+    /// Changer le texte d'une source Texte (message pour les spectateurs).
+    SetText,
 }
 
 impl ObsAction {
-    pub const ALL: [ObsAction; 8] = [
+    pub const ALL: [ObsAction; 9] = [
         ObsAction::Scene,
         ObsAction::Mute,
         ObsAction::Source,
@@ -58,6 +60,7 @@ impl ObsAction {
         ObsAction::RecordPause,
         ObsAction::VirtualCam,
         ObsAction::ReplaySave,
+        ObsAction::SetText,
     ];
 
     pub fn as_setting(self) -> &'static str {
@@ -70,6 +73,7 @@ impl ObsAction {
             ObsAction::RecordPause => "record_pause",
             ObsAction::VirtualCam => "virtualcam",
             ObsAction::ReplaySave => "replay_save",
+            ObsAction::SetText => "text",
         }
     }
 
@@ -79,7 +83,7 @@ impl ObsAction {
 
     /// L'action vise une scène / une entrée (sinon elle s'applique à OBS en entier).
     pub fn needs_target(self) -> bool {
-        matches!(self, ObsAction::Scene | ObsAction::Mute | ObsAction::Source)
+        matches!(self, ObsAction::Scene | ObsAction::Mute | ObsAction::Source | ObsAction::SetText)
     }
 
     /// Nom court affiché par défaut sur la touche.
@@ -93,6 +97,7 @@ impl ObsAction {
             ObsAction::RecordPause => tr("Pause rec.", "Pause enreg."),
             ObsAction::VirtualCam => tr("Virtual cam", "Caméra virtuelle"),
             ObsAction::ReplaySave => tr("Save replay", "Sauver replay"),
+            ObsAction::SetText => target.to_string(),
         }
     }
 }
@@ -256,6 +261,50 @@ pub fn fetch_catalog(cfg: &ObsConfig) -> Result<ObsCatalog> {
     Ok(ObsCatalog { version, scenes, inputs, scene_sources })
 }
 
+/// État d'OBS affiché sur les touches : scène en cours, entrées coupées, live, enregistrement.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ObsState {
+    pub scene: String,
+    /// Entrées audio demandées → coupée ou non (absente si OBS ne la connaît pas).
+    pub muted: BTreeMap<String, bool>,
+    pub streaming: bool,
+    pub recording: bool,
+    pub record_paused: bool,
+    pub virtualcam: bool,
+}
+
+/// Lit l'état d'OBS (une connexion, quelques requêtes). `inputs` : entrées dont on veut savoir
+/// si elles sont coupées. Une requête refusée (caméra virtuelle absente…) laisse sa valeur à faux.
+pub fn query_state(cfg: &ObsConfig, inputs: &[String]) -> Result<ObsState> {
+    let mut c = Client::connect(cfg)?;
+    let mut st = ObsState::default();
+    let active = |v: &Value| v["outputActive"].as_bool().unwrap_or(false);
+    if let Ok(r) = c.request("GetCurrentProgramScene", json!({})) {
+        st.scene = r["currentProgramSceneName"]
+            .as_str()
+            .or_else(|| r["sceneName"].as_str())
+            .unwrap_or("")
+            .to_string();
+    }
+    for name in inputs {
+        if let Ok(r) = c.request("GetInputMute", json!({ "inputName": name })) {
+            st.muted.insert(name.clone(), r["inputMuted"].as_bool().unwrap_or(false));
+        }
+    }
+    if let Ok(r) = c.request("GetStreamStatus", json!({})) {
+        st.streaming = active(&r);
+    }
+    if let Ok(r) = c.request("GetRecordStatus", json!({})) {
+        st.recording = active(&r);
+        st.record_paused = r["outputPaused"].as_bool().unwrap_or(false);
+    }
+    if let Ok(r) = c.request("GetVirtualCamStatus", json!({})) {
+        st.virtualcam = active(&r);
+    }
+    c.close();
+    Ok(st)
+}
+
 /// Exécute l'action d'une touche ; renvoie un court message pour la barre d'état.
 pub fn run_action(cfg: &ObsConfig, action: ObsAction, target: &str, source: &str) -> Result<String> {
     if action.needs_target() && target.trim().is_empty() {
@@ -319,6 +368,14 @@ pub fn run_action(cfg: &ObsConfig, action: ObsAction, target: &str, source: &str
             c.request("SaveReplayBuffer", json!({}))?;
             tr("OBS: replay saved", "OBS : replay enregistré")
         }
+        ObsAction::SetText => {
+            // Sources Texte (GDI+ sous Windows, FreeType 2) : le réglage s'appelle « text ».
+            c.request(
+                "SetInputSettings",
+                json!({ "inputName": target, "inputSettings": { "text": source } }),
+            )?;
+            tr(&format!("OBS: text of « {target} » changed"), &format!("OBS : texte de « {target} » changé"))
+        }
     };
     c.close();
     Ok(msg)
@@ -373,6 +430,11 @@ mod tests {
                         "GetSceneItemEnabled" => (true, json!({"sceneItemEnabled": shown})),
                         "SetSceneItemEnabled" => { shown = v["d"]["requestData"]["sceneItemEnabled"].as_bool().unwrap(); (true, json!(null)) }
                         "ToggleRecord" => (true, json!({"outputActive": true})),
+                        "SetInputSettings" => (v["d"]["requestData"]["inputSettings"]["text"].is_string(), json!(null)),
+                        "GetCurrentProgramScene" => (true, json!({"currentProgramSceneName":"Jeu"})),
+                        "GetInputMute" => (v["d"]["requestData"]["inputName"] == "Micro", json!({"inputMuted": muted})),
+                        "GetStreamStatus" => (true, json!({"outputActive": false})),
+                        "GetRecordStatus" => (true, json!({"outputActive": true, "outputPaused": false})),
                         _ => (false, json!(null)),
                     };
                     let mut d = json!({"requestType": kind, "requestId": v["d"]["requestId"],
@@ -413,6 +475,12 @@ mod tests {
         run_action(&c, ObsAction::Source, "Jeu", "Webcam").unwrap();
         assert!(seen.lock().unwrap().contains(&"SetSceneItemEnabled".to_string()));
         run_action(&c, ObsAction::Record, "", "").unwrap();
+        run_action(&c, ObsAction::SetText, "Message", "Je reviens !").unwrap();
+        let st = query_state(&c, &["Micro".to_string(), "Absente".to_string()]).unwrap();
+        assert_eq!(st.scene, "Jeu");
+        assert_eq!(st.muted.get("Micro"), Some(&true), "coupée par ToggleInputMute plus haut");
+        assert!(!st.muted.contains_key("Absente"));
+        assert!(st.recording && !st.streaming && !st.virtualcam);
         // Une action non gérée par OBS remonte son refus.
         assert!(run_action(&c, ObsAction::ReplaySave, "", "").is_err());
     }

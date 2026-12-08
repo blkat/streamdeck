@@ -11,7 +11,8 @@ Stack : Rust · Slint · SQLite · binaire `sd-rs`.
 
 - Grille de taille libre, sous-menus, glisser-déposer des touches et des fichiers
 - Touches : Son, Dossier, Script, Alarme / minuteur, Application, OBS, raccourci clavier,
-  touches multimédia, texte à taper, multi-actions
+  touches multimédia, texte à taper, texte à l'écran, multi-actions ; état en direct sur les
+  touches (minuteur, scène, micro, live, enregistrement OBS)
 - Sons : volume, boucle, fondus, mode de répétition ; double sortie audio
 - Bibliothèques de sons et d'images ; enregistrement (micro ou son du PC), découpe,
   import depuis une adresse web (yt-dlp)

@@ -163,6 +163,7 @@ impl Application {
             }
             SlotKind::Keys => self.run_keys_slot(slot),
             SlotKind::Text => self.run_text_slot(slot),
+            SlotKind::Overlay => self.run_overlay_slot(slot),
             SlotKind::Multi => {
                 if let Some(app) = self.rc() {
                     app.run_multi_slot(slot);
